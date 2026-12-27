@@ -38,6 +38,8 @@ export const FA_PHRASES: Record<string, string> = {
   "XHTTP Mode": "حالت XHTTP",
   "Max POST Bytes": "حداکثر بایت هر POST",
   "Fill Blank Fields With Example Values": "پر کردن فیلدهای خالی با مقادیر نمونه",
+  "Apply Adaptive XMUX": "اعمال XMUX تطبیقی",
+  "thehole automatically adjusts HTTP/2 windows and prefers healthy connections. Xray and Throne receive standard XMUX limits.": "هستهٔ thehole اندازهٔ پنجره‌های HTTP/2 را خودکار تنظیم می‌کند و اتصال سالم‌تر را ترجیح می‌دهد. Xray و Throne محدودیت‌های استاندارد XMUX را دریافت می‌کنند.",
   "XMUX & Padding": "تنظیمات XMUX و پدینگ",
   "Padding (Bytes)": "پدینگ (بایت)",
   "Max Connections": "حداکثر اتصال‌ها",

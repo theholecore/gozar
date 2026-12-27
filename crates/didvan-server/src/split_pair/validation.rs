@@ -30,6 +30,9 @@ fn valid_range(value: &Value, max: u32, zero: bool) -> Option<u32> {
 }
 
 fn valid_xmux(xmux: &Value) -> bool {
+    if xmux == "adaptive" {
+        return true;
+    }
     let Some(fields) = xmux.as_object() else {
         return false;
     };
@@ -273,6 +276,7 @@ mod split_tests {
         tr["extra"] = json!({"xPaddingBytes":"150-900"});
         assert!(validate_split(&req, &tr).is_ok());
         for (key, value) in [
+            ("xmux", json!("unknown")),
             ("xmux", json!({"max_concurrency":"0-2"})),
             ("xmux", json!({"maxConnections":1,"max_concurrency":4})),
             ("xmux", json!({"maxConnections":"one"})),

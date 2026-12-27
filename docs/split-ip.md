@@ -87,6 +87,14 @@ Example transport for a pair with different paths. Keep the same user and upload
 
 Use **Fill Blank Fields With Example Values** in **XMUX & Padding** to try these settings without changing any populated fields. These are test values. Each endpoint has its own optional settings. Use positive integers or ordered ranges. Padding is bounded to 4096 bytes. Set only one positive value among `maxConnections` and `maxConcurrency`. Leave generic Mux disabled. The [XHTTP reference](https://github.com/XTLS/Xray-core/discussions/4113) explains connection and request budgets. Test time to first byte, transfer integrity, reconnects, and resource usage on each network before rollout. An inbound byte total alone cannot establish a blocking threshold. Transport options require network reachability to both IPs.
 
+## Adaptive XMUX
+
+In **XMUX & Padding**, choose **Apply Adaptive XMUX** separately for Upload or Download. It clears that leg’s connection count, sets concurrency to 2, connection reuses to 8–16 and reuse time to 60–180 seconds. It keeps any request limit, padding and endpoint identity. Review the fields before saving and refresh the client subscription. To undo, restore the previous field values for that leg.
+
+The panel API also accepts `"xmux": "adaptive"` on the transport or its `download_settings`. This preset replaces the XMUX object. Use individual fields to keep a custom request limit. Gozar expands the preset into standard fields in Xray JSON, the VLESS link and native TOML. Expand or remove the shorthand before downgrading the panel.
+
+With XMUX configured, the native client adjusts sharing as latency changes. The new core automatically adjusts HTTP/2 receive windows independently of this preset. Stream windows range from 256 KiB to 1 MiB and connection targets from 1 to 4 MiB. Each receiver controls its own window. Xray and Throne use their own client algorithms with the exported limits. Updating only the panel cannot change a running core.
+
 ## Delivery and failure handling
 
 - Gozar publishes a two-node route after both cores confirm the current configuration and A has a valid grant for the user. The provisioning API returns `split_ip` and, for two nodes, `upload_node_id`. An unconfirmed pair is withheld from subscriptions. Health and lease updates are asynchronous.
@@ -118,6 +126,8 @@ done
 
 The loop runs 12 combinations on two remote agents. Empty `layout` shares one identity, `1` uses separate identities of the same type and `mixed` switches the download security. Empty `tls` selects REALITY on A and `1` selects TLS. For a single server or a local owner, use only the empty layout. Leave flags empty or unset to disable them.
 
-For the local load check replace the outer loop header with `for layout in 1; do` and the inner header with `for tls in ""; do`. Export `GOZAR_SPLIT_SESSIONS=1000` before starting. Each mode runs 1000 loopback exchanges per client input (Xray JSON, TheHole TOML and TheHole VLESS URI), with one user and 16 workers. The two modes total 6000 exchanges. This test does not measure simultaneous subscriber capacity.
+To exercise the preset on both legs, use `for layout in 1 mixed; do` and export `GOZAR_SPLIT_ADAPTIVE=1`. To add the Linux Throne client, set `GOZAR_THRONE` and `GOZAR_THRONECTL` to absolute executable paths. Use a build with headless support and its matching CLI. The test starts a new instance with a temporary data directory inside the loopback namespace and checks the imported settings in its own SQLite database. For TLS the fixture pins each lab leaf certificate in the test URI. For REALITY it imports the original Gozar URI. The test checks both remote sockets and the exact application bytes on A.
+
+For the local load check replace the outer loop header with `for layout in 1; do` and the inner header with `for tls in ""; do`. Export `GOZAR_SPLIT_SESSIONS=1000` before starting. Each mode runs 1000 loopback exchanges per client input (Xray JSON, TheHole TOML and TheHole VLESS URI), with one user and 16 workers. The two modes total 6000 exchanges. Adding Throne brings the total to 8000. This test does not measure simultaneous subscriber capacity.
 
 The lab checks invalid settings, policy confirmation, unavailable endpoints, concurrent transfers, payload integrity, exact per-user accounting and revocation. With two remote agents it also kills and restarts the download core and verifies reconnection. To test controller loss instead of download restart, set `GOZAR_SPLIT_OFFLINE=1` with both node flags and the default 18-second lab lease. The test verifies a new connection during the lease and denial after expiry. Set `GOZAR_OSTA_LAB` and `GOZAR_OSTA_PYTHON` to the OstaVPN checkout and its Python interpreter for sales integration. Keep the temporary test CA scoped to the lab.

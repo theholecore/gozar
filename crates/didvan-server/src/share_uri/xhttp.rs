@@ -21,8 +21,19 @@ fn padding(tr: &Value) -> Option<&Value> {
     })
 }
 
+static ADAPTIVE_XMUX: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+    json!({
+        "maxConcurrency":2,"cMaxReuseTimes":"8-16","hMaxReusableSecs":"60-180"
+    })
+});
+
 fn xmux_fields(tr: &Value) -> impl Iterator<Item = (&'static str, &'static str, &Value)> {
     let xmux = tr.get("xmux").unwrap_or(&tr["extra"]["xmux"]);
+    let xmux = if xmux == "adaptive" {
+        &*ADAPTIVE_XMUX
+    } else {
+        xmux
+    };
     XMUX_FIELDS.into_iter().filter_map(move |(camel, snake)| {
         let value = xmux.get(camel).or_else(|| xmux.get(snake))?;
         (value.is_string() || value.is_u64()).then_some((camel, snake, value))
@@ -262,6 +273,57 @@ mod tests {
         })
         .to_string();
         ib
+    }
+
+    #[test]
+    fn adaptive_xmux_is_portable_on_either_leg() -> TestResult {
+        for (upload, download) in [(true, false), (false, true), (true, true)] {
+            let mut ib = split_inbound();
+            let mut tr: Value = serde_json::from_str(&ib.transport_json)?;
+            if upload {
+                tr["xmux"] = json!("adaptive");
+            }
+            if download {
+                tr["download_settings"]["xmux"] = json!("adaptive");
+            }
+            assert!(crate::split_pair::valid_tuning(&tr));
+            assert!(crate::split_pair::valid_tuning(&tr["download_settings"]));
+            ib.transport_json = tr.to_string();
+            let x: Value = serde_json::from_str(&profile("xray", &ib))?;
+            let n: Value = toml::from_str(&profile("zurvan", &ib))?;
+            let native = &n["outbounds"][0]["transport"];
+            let uri = build_single_share_uri("192.0.2.1", &sample_sub(), &ib).uri;
+            let url = reqwest::Url::parse(&uri)?;
+            let params = url
+                .query_pairs()
+                .collect::<std::collections::HashMap<_, _>>();
+            let extra: Value = serde_json::from_str(&params["extra"])?;
+            let xr = &x["outbounds"][0]["streamSettings"]["xhttpSettings"];
+            assert_eq!(extra["xmux"], xr["xmux"]);
+            assert_eq!(extra["downloadSettings"], xr["downloadSettings"]);
+            for (enabled, leg, toml) in [
+                (upload, xr, native),
+                (
+                    download,
+                    &xr["downloadSettings"]["xhttpSettings"],
+                    &native["download_settings"],
+                ),
+            ] {
+                if enabled {
+                    assert_eq!(
+                        leg["xmux"],
+                        json!({"maxConcurrency":2,"cMaxReuseTimes":"8-16","hMaxReusableSecs":"60-180"})
+                    );
+                    assert_eq!(
+                        toml["xmux"],
+                        json!({"max_concurrency":2,"c_max_reuse_times":"8-16","h_max_reusable_secs":"60-180"})
+                    );
+                } else {
+                    assert!(leg["xmux"].get("hMaxRequestTimes").is_some());
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

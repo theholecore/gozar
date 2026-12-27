@@ -2,9 +2,11 @@
 
 Local debug builds passed the [Split-IP matrix](docs/split-ip.md#isolated-verification) with shared, independent and mixed identities. This does not qualify a release package or establish network availability. No minimum released version has been assigned.
 
+The [adaptive XMUX preset](docs/split-ip.md#adaptive-xmux) expands to standard client fields. A local run on 2026-12-27 used Xray 26.12.22, Throne 1.4.6 (embedded Xray 26.11.9) and the native client with TOML and URI input. The eight combinations of upload mode and independent TLS or REALITY identities passed on loopback. The REALITY load run completed 8000 exchanges with 16 workers per client run. TLS used the lab CA or test certificate pins. Mobile network performance remains unmeasured.
+
 1. Save the working configuration securely. Stage matching panel, agent and core builds on a test pair. Confirm existing shared profiles before enabling independent settings.
 2. Check both policy acknowledgements, the user grant on A, client imports, transfer integrity and exactly one quota debit. Reconnect after restarting B. Repeat with packaged binaries and real client devices.
-3. Before downgrading, restore a compatible shared profile on the newer build. Verify both nodes and refresh subscriptions. Preserve the current ledger. Test the downgrade on the staged pair first.
+3. Before downgrading, expand any `"xmux": "adaptive"` presets to explicit limits and restore a compatible shared profile on the newer build. Verify both nodes and refresh subscriptions. Preserve the current ledger. Test the downgrade on the staged pair first.
 
 ## Release v0.3.0
 

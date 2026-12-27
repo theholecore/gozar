@@ -26,9 +26,18 @@ function snakeCase(name: string) {
   return name.replace(/[A-Z]/g, (letter) => "_" + letter.toLowerCase());
 }
 
+const adaptiveLimits = {
+  maxConnections: "", maxConcurrency: "2", cMaxReuseTimes: "8-16", hMaxReusableSecs: "60-180",
+};
+
+export function adaptiveXmux(draft: XhttpDraft, side: "upload" | "download"): XhttpDraft {
+  return { ...draft, [side]: { ...draft[side], ...adaptiveLimits } };
+}
+
 function readTuning(source: Json): Tuning {
   const extra = object(source.extra);
-  const mux = object(source.xmux ?? extra.xmux);
+  const raw = source.xmux ?? extra.xmux;
+  const mux: Json = raw === "adaptive" ? adaptiveLimits : object(raw);
   const fields = {} as Tuning;
   for (const key of xmuxKeys) fields[key] = text(mux[key] ?? mux[snakeCase(key)]);
   fields.xPaddingBytes = text(source.xPaddingBytes ?? source.x_padding_bytes ?? extra.xPaddingBytes ?? extra.x_padding_bytes);
@@ -52,7 +61,9 @@ function updateTuning(source: Json, fields: Tuning): Json {
     if (!raw) delete mux[key];
     else if (raw !== text(mux[key])) mux[key] = /^\d+$/.test(raw) ? Number(raw) : raw;
   }
-  if (Object.keys(mux).length) muxOwner.xmux = mux;
+  const keepPreset = muxOwner.xmux === "adaptive"
+    && xmuxKeys.every((key) => fields[key].trim() === text(object(adaptiveLimits)[key]));
+  if (Object.keys(mux).length) muxOwner.xmux = keepPreset ? "adaptive" : mux;
   else delete muxOwner.xmux;
   if (Object.keys(extra).length) output.extra = extra;
   else delete output.extra;

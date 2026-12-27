@@ -159,3 +159,34 @@ test("the engineering example fills blank controls and respects existing limits"
   assert.equal(edited.upload.xPaddingBytes, "256");
   assert.equal(edited.download.maxConnections, "2");
 });
+
+test("adaptive limits are independent, portable and leave padding and identity intact", async () => {
+  const { adaptiveXmux } = await import("../src/lib/xhttp.ts");
+  const original = readXhttp(transport);
+  const a = adaptiveXmux(original, "upload");
+  assert.deepEqual(a.download, original.download);
+  assert.deepEqual(writeXhttp(original, base, shared, pair), transport);
+  const b = adaptiveXmux(a, "download");
+  const edited = writeXhttp(b, base, shared, pair);
+  for (const [result, prior] of [[edited, upload], [edited.download_settings, download]]) {
+    assert.equal(result.path, prior.path);
+    assert.equal(result.xPaddingBytes, prior.xPaddingBytes);
+    assert.deepEqual(result.xmux, {
+      maxConcurrency: 2, cMaxReuseTimes: "8-16", hMaxReusableSecs: "60-180",
+      hMaxRequestTimes: prior.xmux.hMaxRequestTimes,
+    });
+  }
+});
+
+test("adaptive API preset expands per leg and remains editable", () => {
+  const ib = { ...transport, xmux: "adaptive", download_settings: { ...download, xmux: "adaptive" } };
+  const draft = readXhttp(ib);
+  assert.equal(draft.upload.maxConcurrency, "2");
+  assert.equal(draft.download.cMaxReuseTimes, "8-16");
+  assert.deepEqual(writeXhttp(draft, base, shared, pair), ib);
+  draft.download.maxConcurrency = "3";
+  const updated = writeXhttp(draft, base, shared, pair);
+  assert.equal(updated.xmux, "adaptive");
+  assert.equal(updated.download_settings.xmux.maxConcurrency, 3);
+  assert.equal(updated.download_settings.xmux.hMaxReusableSecs, "60-180");
+});

@@ -279,6 +279,15 @@ def run(
                 "hMaxReusableSecs": "900-1800",
             },
         )
+    adaptive = os.getenv("GOZAR_SPLIT_ADAPTIVE") == "1"
+    if adaptive:
+        assert independent
+        limits = {
+            "maxConcurrency": 2,
+            "cMaxReuseTimes": "8-16",
+            "hMaxReusableSecs": "60-180",
+        }
+        transport["xmux"] = transport["download_settings"]["xmux"] = "adaptive"
     owner_api = "http://127.0.0.1:9090"
     if paired:
         import uuid
@@ -582,9 +591,12 @@ def run(
                 and down["security"] == tls["download"]["security"]
             )
             for got in (stream["xhttpSettings"], extra):
-                assert got["xmux"] == transport["xmux"]
+                assert got["xmux"] == (limits if adaptive else transport["xmux"])
                 assert got["xPaddingBytes"] == "150-900"
-            for field in ("path", "host", "xmux", "xPaddingBytes"):
+            assert down["xhttpSettings"]["xmux"] == (
+                limits if adaptive else transport["download_settings"]["xmux"]
+            )
+            for field in ("path", "host", "xPaddingBytes"):
                 assert (
                     down["xhttpSettings"][field]
                     == transport["download_settings"][field]
@@ -623,8 +635,15 @@ def run(
             assert down_settings["tls"]["server_name"] == dl_name
             assert up_settings["x_padding_bytes"] == "150-900"
             assert down_settings["x_padding_bytes"] == "160-810"
-            assert up_settings["xmux"]["c_max_reuse_times"] == "64-128"
-            assert down_settings["xmux"]["max_concurrency"] == "4-8"
+            if adaptive:
+                assert up_settings["xmux"] == down_settings["xmux"] == {
+                    "max_concurrency": 2,
+                    "c_max_reuse_times": "8-16",
+                    "h_max_reusable_secs": "60-180",
+                }
+            else:
+                assert up_settings["xmux"]["c_max_reuse_times"] == "64-128"
+                assert down_settings["xmux"]["max_concurrency"] == "4-8"
             print("PASS independent RAW, Xray and native settings")
         assert uri.hostname == upload
         Path("native.toml").write_text(native)
@@ -718,16 +737,24 @@ def run(
             proc.wait(timeout=6)
         print("PASS unavailable download endpoint blocks both clients")
         expected = 0
-        for argv in commands:
-            proc = start(
-                argv,
-                THEHOLE_EXTRA_CA_FILE=str(Path("lab.crt").resolve()),
-                SSL_CERT_FILE=str(Path("lab.crt").resolve()),
-            )
-            wait_for(lambda: listening(10808), 6)
+        if os.getenv("GOZAR_THRONE"):
+            from throne_lab import start_throne
 
-            def transfer(size, argv=argv):
-                with connect(uri.username, size, 10808) as sock:
+            commands.insert(1, ["Throne"])
+        for argv in commands:
+            if argv == ["Throne"]:
+                proc, port = start_throne(uri.geturl(), extra, start, wait_for)
+            else:
+                port = 10808
+                proc = start(
+                    argv,
+                    THEHOLE_EXTRA_CA_FILE=str(Path("lab.crt").resolve()),
+                    SSL_CERT_FILE=str(Path("lab.crt").resolve()),
+                )
+            wait_for(lambda: listening(port), 6)
+
+            def transfer(size, argv=argv, port=port):
+                with connect(uri.username, size, port) as sock:
                     table = "/proc/net/tcp6" if v6 else "/proc/net/tcp"
                     rows = Path(table).read_text().splitlines()[1:]
                     dest = {row.split()[2] for row in rows if row.split()[3] == "01"}
@@ -763,8 +790,8 @@ def run(
             attempts = int(os.getenv("GOZAR_SPLIT_SESSIONS", "0"))
             if attempts:
 
-                def exchange(_):
-                    with connect(uri.username, 4096, 10808):
+                def exchange(_, port=port):
+                    with connect(uri.username, 4096, port):
                         pass
 
                 started = time.monotonic()

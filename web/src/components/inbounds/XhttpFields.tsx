@@ -1,6 +1,6 @@
 import { Button, Input } from "@/components/ui/primitives";
 import { useI18n } from "@/lib/i18n";
-import { fillSplitExample, splitExamples, tuningError, type Tuning, type XhttpDraft } from "@/lib/xhttp";
+import { adaptiveXmux, fillSplitExample, splitExamples, tuningError, type Tuning, type XhttpDraft } from "@/lib/xhttp";
 
 const controls: [keyof Tuning, string][] = [
   ["xPaddingBytes", "Padding (Bytes)"],
@@ -23,6 +23,9 @@ export function XhttpFields({ draft, change, split }: {
     return (
       <fieldset className="min-w-0 space-y-2">
         {split && <legend className="mb-1 font-medium">{t(side === "upload" ? "Upload" : "Download")}</legend>}
+        <Button type="button" variant="secondary" onClick={() => change(adaptiveXmux(draft, side))}>
+          {t("Apply Adaptive XMUX")}
+        </Button>
         <div className={split ? "grid gap-2.5" : "grid gap-2.5 sm:grid-cols-2"}>
           {controls.map(([key, title]) => (
             <label key={key} className="block min-w-0 space-y-1">
@@ -54,6 +57,9 @@ export function XhttpFields({ draft, change, split }: {
         </div>
         <p className="text-xs leading-relaxed text-[#FDFDFD]/70">
           {t("Leave blank for defaults. Enter a number or a range such as 4-8. Set only one of the two connection limits per direction.")}
+        </p>
+        <p className="text-xs leading-relaxed text-[#FDFDFD]/70">
+          {t("thehole automatically adjusts HTTP/2 windows and prefers healthy connections. Xray and Throne receive standard XMUX limits.")}
         </p>
       </div>
       <div className={split ? "grid gap-4 sm:grid-cols-2" : ""}>
