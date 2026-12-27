@@ -1,4 +1,4 @@
-ARG CORE_IMAGE=ghcr.io/theholecore/thehole:640d4ef1cddaad73920edfaf047219c28458c349
+ARG CORE_IMAGE=ghcr.io/theholecore/thehole:d13e06c2df92d1f7c057c1ec8cf24da7a0ab810e
 FROM ${CORE_IMAGE} AS core
 FROM node:24-bookworm-slim AS frontend
 WORKDIR /app/web
