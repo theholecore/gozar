@@ -531,6 +531,23 @@ async fn phases_25_to_30_api_keys_openapi_encrypted_backup_and_migrator() {
     let login_res: LoginResponse =
         serde_json::from_slice(&setup_bytes).unwrap_or_else(|_| unreachable!());
 
+    let version = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/system/version")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap_or_else(|_| unreachable!()),
+        )
+        .await
+        .unwrap_or_else(|_| unreachable!());
+    assert_eq!(version.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(version.into_body(), 8192)
+        .await
+        .unwrap_or_else(|_| unreachable!());
+    let info: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| unreachable!());
+    assert!(info["panel_uptime_secs"].is_u64());
+
     let key_resp = app
         .clone()
         .oneshot(

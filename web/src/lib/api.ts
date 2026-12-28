@@ -1002,6 +1002,7 @@ export interface PanelMigrateResponse {
 }
 
 export interface SystemVersionResponse {
+  panel_uptime_secs?: number;
   didvan_version: string;
   zurvan_version: string;
   rust_edition: string;
