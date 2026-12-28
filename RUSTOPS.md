@@ -1,6 +1,6 @@
 # Gozar on RustOps
 
-Use the matching `master` branches on Linux amd64. Keep one replica of each service. The panel owns the administrative database and renews policy on a separate core every ten seconds. The core owns its usage ledger. A new pair starts without a public VPN listener.
+Use the matching `production` branches on Linux amd64. Keep one replica of each service. The panel owns the administrative database and renews policy on a separate core every ten seconds. The core owns its usage ledger. A new pair starts without a public VPN listener.
 
 ## Publish the images
 
@@ -18,7 +18,7 @@ Use the matching `master` branches on Linux amd64. Keep one replica of each serv
 
 The panel publishes 127.0.0.1:8443. Its /health returns 503 until the ledger and an active confirmed lease agree. Back up the SQLite volume, the core ledger volume and secrets together. Restore a matching pair with both services stopped. Image rollback does not roll back data. Existing host installations require an explicit offline data migration before first startup.
 
-See the [core guide](https://github.com/theholecore/thehole/blob/master/RUSTOPS.md) for data ingress. The optional Worker is deployed separately.
+See the [core guide](https://github.com/theholecore/thehole/blob/production/RUSTOPS.md) for data ingress. The optional Worker is deployed separately.
 
 ## Local verification
 
@@ -59,12 +59,16 @@ Multiple controller addresses are tried on transport failures and server errors.
 
 The Compose panel enables GOZAR_HA_STANDBY=1 with the external core. Two processes contend on the same local database file before migrations. The lock holder owns the listener. A supervisor replaces failed processes. The watchdog checks /live for controller responsiveness independently of core health. Persistent failure exits the container for restart. Route core-dependent checks to /health. Do not run maintenance or replace the database file under a live process.
 
-For host failover, move the whole RustOps controller VM, including both volumes, secrets, network identity and core, under a fencing-capable HA manager. Never share SQLite WAL over a network filesystem or promote independent replicas. A single VM remains the writer. On an existing Proxmox cluster with tested watchdog fencing, quorum, redundant shared VM storage and equivalent network bridges, run `python3 ops/controller_ha.py 101 gozar` from an authorized cluster node with the actual VM ID and name. The optional profile checks cluster status, running VM identity and storage visibility. After verifying fencing and backups, add `--apply-after-fencing-drill` to enroll the VM. It does not create, power off or migrate a VM during preflight. Existing HA policy is preserved. See the [Proxmox HA guide](https://github.com/proxmox/pve-docs/blob/master/ha-manager.adoc) and [SQLite WAL constraints](https://sqlite.org/wal.html).
+For host failover, move the whole RustOps controller VM, including both volumes, secrets, network identity and core, under a fencing-capable HA manager. Never share SQLite WAL over a network filesystem or promote independent replicas. A single VM remains the writer. On an existing Proxmox cluster with tested watchdog fencing, quorum, redundant shared VM storage and equivalent network bridges, run `python3 ops/controller_ha.py 101 gozar` from an authorized cluster node with the actual VM ID and name. The optional profile checks cluster status, running VM identity and storage visibility. After verifying fencing and backups, add `--apply-after-fencing-drill` to enroll the VM. It does not create, power off or migrate a VM during preflight. Existing HA policy is preserved. See the [Proxmox HA guide](https://github.com/proxmox/pve-docs/blob/production/ha-manager.adoc) and [SQLite WAL constraints](https://sqlite.org/wal.html).
 
 Before claiming host availability, isolate the active hypervisor in a disposable cluster, confirm fencing before takeover, verify only one writer, compare ledger IDs and cumulative counters, check subscriptions and measure the outage against the lease. Repeat with lost quorum, blocked storage and rejoining hosts. A local process drill cannot establish host RTO or RPO.
 
 ## Reproducible offline upgrades
 
-Both master workflows export the tested Linux archive, an image archive, the image ID and checksums for three days in GitHub Actions. Download the artifact for the exact commit from a successful run. Check the image archive with `sha256sum --strict -c deployment.sha256`, run `docker load -i image.tar.gz` and compare the loaded image ID with `image.id`. Use the full commit tag in Compose with `--pull never` for an offline deployment. A future automatic RustOps deployment still needs working registry access.
+Both production workflows export the tested Linux archive, an image archive, the image ID and checksums for three days in GitHub Actions. Download the artifact for the exact commit from a successful run. Check the image archive with `sha256sum --strict -c deployment.sha256`, run `docker load -i image.tar.gz` and compare the loaded image ID with `image.id`. Use the full commit tag in Compose with `--pull never` for an offline deployment. A future automatic RustOps deployment still needs working registry access.
 
 If the Gozar runner lacks access to the private core image, `ops/load_release_core.sh` uses the pinned official Linux release and startup script. Update both hashes and the revision with the Dockerfile pin for a new paired release. The fallback rejects an unknown revision. Container readiness and binary comparisons run on both paths.
+
+## Deployment branch
+
+Use [the production branch and review procedure](UPSTREAM.md) for all new installs and upgrades. Standalone Compose installations keep their existing image pins until an explicit rollout.

@@ -69,7 +69,7 @@ cargo test --workspace
 
 ## Pull Request & Commit Guidelines
 
-1. Fork the repository and create a focused branch from `master`.
+1. Fork the repository and create a focused branch from `master` for upstream work or `production` for fork-only changes.
 2. Use **Conventional Commits** (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`, `docs: ...`, `chore: ...`).
 3. Keep PRs focused on a single feature, bug fix, or improvement.
 4. Add unit or integration tests (`crates/didvan-server/tests/api_flow.rs`) for new endpoints, RBAC rules, or URI generation.
@@ -95,3 +95,7 @@ Do **not** open public GitHub issues for security vulnerabilities. Report privat
 ## License
 
 By contributing to Gozar, you agree that your contributions are licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (see [LICENSE](LICENSE)).
+
+## Branches and upstream review
+
+See [the synchronization guide](UPSTREAM.md) before opening a change.

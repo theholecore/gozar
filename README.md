@@ -15,7 +15,7 @@
     <img src="https://img.shields.io/github/v/release/theholecore/gozar?style=flat-square&color=007BB5&label=release" alt="Latest Release">
   </a>
   <a href="https://github.com/theholecore/gozar/actions/workflows/rustops.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/theholecore/gozar/rustops.yml?branch=master&style=flat-square&label=ci" alt="RustOps CI">
+    <img src="https://img.shields.io/github/actions/workflow/status/theholecore/gozar/rustops.yml?branch=production&style=flat-square&label=ci" alt="RustOps CI">
   </a>
   <a href="https://theholecore.github.io">
     <img src="https://img.shields.io/badge/docs-theholecore.github.io-007BB5?style=flat-square" alt="Official Documentation">
@@ -43,6 +43,8 @@
 </p>
 
 ---
+
+[Upstream mirror and production workflow](UPSTREAM.md)
 
 ## Table of Contents
 

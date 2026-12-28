@@ -4,8 +4,8 @@
 
 | Version | Branch | Security Fixes |
 | :--- | :--- | :--- |
-| `0.4.x` | `master` | Supported |
-| `0.2.x` | `master` | Supported (paired baseline) |
+| `0.4.x` | `production` | Supported |
+| `0.2.x` | `production` | Supported (paired baseline) |
 | `< 0.2.0` | — | End of life |
 
 ## Engineering & Hardening Guarantees
