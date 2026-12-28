@@ -506,7 +506,7 @@ fn xray_vless_profile(host: &str, ib: &InboundRecord, sub: &SubscriptionProfile)
     }
     json!({
         "remarks": label,
-        "inbounds": [{"listen": "127.0.0.1", "port": 10808, "protocol": "socks", "settings": {"auth": "noauth"}}],
+        "inbounds": [{"listen": "127.0.0.1", "port": 10808, "protocol": "socks", "settings": {"auth": "noauth", "udp": true, "ip": "127.0.0.1"}}],
         "outbounds": outbounds,
     })
 }

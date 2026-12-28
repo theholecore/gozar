@@ -333,6 +333,8 @@ mod tests {
         let b = URL_SAFE_NO_PAD.encode([22; 32]);
         let xray = profile("xray", &ib);
         let doc: Value = serde_json::from_str(&xray)?;
+        assert_eq!(doc["inbounds"][0]["settings"]["udp"], true);
+        assert_eq!(doc["inbounds"][0]["listen"], "127.0.0.1");
         let uri = build_single_share_uri("192.0.2.1", &sample_sub(), &ib).uri;
         let url = reqwest::Url::parse(&uri)?;
         let params = url
