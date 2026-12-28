@@ -11,11 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/theholecore/gozar/releases/tag/v0.4.0">
+  <a href="https://github.com/theholecore/gozar/releases/latest">
     <img src="https://img.shields.io/github/v/release/theholecore/gozar?style=flat-square&color=007BB5&label=release" alt="Latest Release">
   </a>
-  <a href="https://github.com/theholecore/gozar/actions/workflows/rustops.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/theholecore/gozar/rustops.yml?branch=production&style=flat-square&label=ci" alt="RustOps CI">
+  <a href="https://github.com/theholecore/gozar/actions/workflows/verify.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/theholecore/gozar/verify.yml?event=pull_request&style=flat-square&label=PR%20checks" alt="Production PR checks">
   </a>
   <a href="https://theholecore.github.io">
     <img src="https://img.shields.io/badge/docs-theholecore.github.io-007BB5?style=flat-square" alt="Official Documentation">
@@ -29,7 +29,7 @@
   <a href="https://github.com/theholecore/thehole">
     <img src="https://img.shields.io/badge/core-thehole%20v0.4.0-007BB5?style=flat-square" alt="Paired Core">
   </a>
-  <a href="https://github.com/theholecore/gozar/stargazers">
+  <a href="https://github.com/theholecore/gozar">
     <img src="https://img.shields.io/github/stars/theholecore/gozar?style=flat-square&color=6E6E6E" alt="GitHub Stars">
   </a>
 </p>
@@ -220,7 +220,7 @@ Full bilingual documentation and interactive guides are hosted at **[https://the
 
 ## Security &amp; Contributing
 
-- **Security Vulnerabilities:** Do not open public issues. Report privately via [GitHub Security Advisories](https://github.com/theholecore/gozar/security/advisories/new). See [SECURITY.md](SECURITY.md).
+- **Security Vulnerabilities:** Do not open public issues. Follow the [private reporting guidance](SECURITY.md#reporting-a-vulnerability).
 - **Contributing:** Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before opening a pull request.
 
 ---

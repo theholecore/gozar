@@ -88,7 +88,7 @@ Open a GitHub issue using the bug report template and include:
 
 ## Security Disclosures
 
-Do **not** open public GitHub issues for security vulnerabilities. Report privately via [GitHub Security Advisories](https://github.com/theholecore/gozar/security/advisories/new). See [SECURITY.md](SECURITY.md).
+Do **not** open public GitHub issues for security vulnerabilities. Follow the [private reporting guidance](SECURITY.md#reporting-a-vulnerability).
 
 ---
 

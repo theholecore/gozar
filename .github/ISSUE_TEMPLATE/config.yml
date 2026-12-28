@@ -3,9 +3,9 @@ contact_links:
   - name: Official Documentation & Homepage
     url: https://theholecore.github.io
     about: Read installation, fleet, routing, and API guides in English and Persian (RTL).
-  - name: Security Vulnerability (Private)
-    url: https://github.com/theholecore/gozar/security/advisories/new
-    about: Report security vulnerabilities privately via GitHub Security Advisories.
+  - name: Security Policy
+    url: https://github.com/theholecore/gozar/security/policy
+    about: Read the private reporting guidance before sharing sensitive details.
   - name: Engineering Roadmap
     url: https://theholecore.github.io/docs/operations/roadmap
     about: Check planned Waves 0-3 and explicit non-goals before proposing features.
