@@ -4,7 +4,7 @@
 
 | Version | Branch | Security Fixes |
 | :--- | :--- | :--- |
-| `0.3.x` | `codex/worker-ingress` | Supported |
+| `0.4.x` | `master` | Supported |
 | `0.2.x` | `master` | Supported (paired baseline) |
 | `< 0.2.0` | — | End of life |
 

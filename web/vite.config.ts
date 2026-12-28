@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: "./",
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -22,10 +22,10 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "dist",
-    emptyOutDir: true,
+    outDir: process.env.GOZAR_WEB_DIST || "dist",
+    emptyOutDir: mode !== "backup",
     sourcemap: false,
-    rollupOptions: {
+    rollupOptions: mode === "backup" ? { input: "backup.html" } : {
       output: {
         manualChunks(id: string) {
           if (id.includes("monaco-editor") || id.includes("@monaco-editor")) {
@@ -48,4 +48,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

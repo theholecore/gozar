@@ -1,6 +1,6 @@
 # XHTTP Split-IP
 
-Independent settings for two managed nodes are available in local development builds. Follow the [upgrade and rollback checklist](../RELEASE.md#unreleased-paired-xhttp-changes) before changing an existing pair.
+Independent settings for two managed nodes are available in v0.4.0. See the [capacity measurements](https://github.com/theholecore/thehole/blob/v0.4.0/docs/capacity.md). Follow the [upgrade and rollback checklist](../RELEASE.md#paired-xhttp-changes) before changing an existing pair.
 
 The client sends application uploads and downloads over different HTTP/2 connections. TCP acknowledgements and TLS and HTTP control frames still travel in both directions. Choose one of two layouts.
 

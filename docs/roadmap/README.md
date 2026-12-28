@@ -1,8 +1,24 @@
 # نقشه راه مهندسی گذر و هسته (`Gozar` + `thehole`)
 
+## انتشار ۲۹ دسامبر ۲۰۲۶ · v0.4.0
+
+نسخهٔ هماهنگ پنل، عامل و هسته شامل تنظیم مستقل دو مسیر، Adaptive XMUX، اصلاح UDP و ثبت گروهی مصرف است. در [آزمون ایزولهٔ دو میزبان](https://github.com/theholecore/thehole/blob/v0.4.0/docs/capacity.md) هزار حساب هم‌زمان در دو اجرا ۱۵٬۰۰۰ پاسخ درست با مصرف دقیق گرفتند. صدک ۹۵ در ده دور آخر ۱٫۶۴ تا ۳٫۳۲ ثانیه بود. آزمون بار پیوسته با نرخ واقعی، پایش بلندمدت و پایلوت انتقال حساب‌های واقعی باز هستند. [راهنمای ارتقا و بازگشت](../../RELEASE.md#release-v040)
+
+## اولویت اول · جایگزینی پایدار پنل پاسارگارد
+
+**۲۸ دسامبر ۲۰۲۶ · پایلوت با حساب واقعی و انتقال کامل تأیید نشده‌اند.** در ساخت محلی، مسیر قدیمی ورود مستقیم پاسارگارد را پیش از نوشتن رد می‌کند. پیش‌نمایش محلی برای پنج قالب با نمونه‌های ساختگی آزموده شده است. [انتقال آزمایشی M2](00-migration-tools.md) از پاسارگارد به SQLite موقت در مرورگر قابل اجراست. [موتور سرور](00-server-migration.md) به مقصد SQLite تازه می‌نویسد. آزمون نصب واقعی و انتقال عملیاتی هنوز باز است. ربات فروش، پرداخت و سفارش خارج از دامنه‌اند.
+
+[صف اجرای جایگزینی](00-delivery.md) ترتیب کار و [چک‌لیست پذیرش](00-pasarguard.md) شواهد لازم برای هر نصب را مشخص می‌کنند. خروجی بعدی [گزارش M1](00-migration-tools.md) از یک نسخهٔ بی‌نام نصب واقعی همراه با تطبیق تعداد ردیف‌هاست. برنامهٔ موج‌ها و شمارهٔ نسخه‌ها مجوز انتقال نیستند.
+
+## مبنای نقشه راه
+
 این مجموعه، نقشه راه جامع مهندسی پس از ریلیز `v0.3.0` (`c36f90a`) و کامیت `074152e` (شامل Unified Ledger Routing/Outbounds با اسکوپ نود و مایگریشن `0025_routing_outbound_node_scopes.sql`) را برای ارتقای **امنیت، مقیاس‌پذیری، سرعت، تانل ایران↔خارج، اتصال مستقیم، مخفی‌کاری (Anti-DPI) و مدیریت ناوگان** مشخص می‌کند.
 
 تمام موارد این سند بر اساس ممیزی مستقیم سورس کد `gozar` و `../thehole`، بررسی کامیت‌به‌کامیت آپدیت‌های upstream (`Zurvan v0.1.1+` تا `1f04cdc` و `Didvan v0.1.1+` تا `81f6ed3`) و مقایسه با نسخه‌های ۲۰۲۶ (`Xray-core v26.12.22`، `sing-box v1.15`، `Mihomo v1.19.36`، `Remnawave v3.4`، `PasarGuard v5.6`، `3X-UI v3.13`، `S-UI v1.7`، `AmneziaWG 2.0`، `TrustTunnel v1.3`، کلاینت `Happ` و محدودیت‌های Cloudflare Worker/CDN) تدوین شده‌اند.
+
+## مبنای فنی موج صفر
+
+مبنای بازبینی موج صفر، شاخهٔ `codex/worker-ingress` در `08780e6` است. پس از ثبت دامنهٔ جایگزینی، کار موج صفر با قرارداد مسیرهای پنل و عامل شروع می‌شود. آزمون بسته‌های Split-IP می‌تواند هم‌زمان پیش برود.
 
 ## وضعیت Split-IP در ۲۶ دسامبر ۲۰۲۶
 
@@ -26,15 +42,23 @@
 
 | موج | نسخه هدف | فایل | تمرکز اصلی | وابستگی به `thehole` |
 | :--- | :--- | :--- | :--- | :--- |
+| **جایگزینی پاسارگارد** | پیش از انتقال | [00-pasarguard.md](00-pasarguard.md) | مهاجرت، برابری امکانات پنل، تداوم سرویس، بازیابی و پذیرش عملیاتی | پنل، عامل و دفتر مصرف هسته |
+| **ابزار مهاجرت و بکاپ** | P0 جایگزینی | [00-migration-tools.md](00-migration-tools.md) | راهنمای مرحله‌ای انتقال به گذر، حفظ لینک‌ها، تغییر دیتابیس، بکاپ زمان‌بندی‌شده و آزمون بازیابی | بازیابی هماهنگ دفتر نودها |
 | **موج ۰** | `v0.3.x` / پیش‌نیاز `v0.4.0` | [01-hardening-and-scale.md](01-hardening-and-scale.md) | رفع حفره‌های امنیتی، مخفی‌کاری پنل، Rate-Limit، بهینه‌سازی SQLite، رفع نشت حافظه، فونت آفلاین، اصلاح تمدید TLS و آپتایم زنده پنل/هسته | ندارد (فقط `gozar`) |
 | **موج ۱** | `v0.4.0` | [02-protocols-and-subscriptions.md](02-protocols-and-subscriptions.md) | اکسپوز طلاهای آماده `thehole` (`no_response_fallback`، `observatory`، `reverse`) + Xray v26 / Mihomo v1.19 + Clean IP/CIDR/SNI Pool + SRR/Sub Notice + جداسازی دامنه ساب + CDN/Snippets + داشبورد Quality Control | ندارد (فقط `gozar`) |
 | **موج ۲** | `v0.5.0` | [03-fleet-agent-and-resilience.md](03-fleet-agent-and-resilience.md) | تقسیم پویای سهمیه نودها + REALITY Auto-Fallback + صف دستور ریموت `didvan-agent` + Node GeoCheck + Smart IP Limit پایدار ناوگان + سوییچر اتمیک هسته (`SHA256SUMS`) + عیب‌یاب تانل از دید ایجنت + بکاپ Off-Site و وب‌هوک HMAC | حداقلی (`gozar` + `didvan-agent`) |
-| **موج ۳** | `thehole v0.2.1/v0.3.0` + `Gozar v0.6.0` | [04-core-thehole-upgrades.md](04-core-thehole-upgrades.md) | ۲ پچ فوری هم‌ترازی `Zurvan` (`fp=chrome` Ed25519 و معافیت `direct`/`block` از Breaker) + باز کردن Edge Managed برای غیر-VLESS + `PROXY protocol v2` + REALITY ML-DSA-65 + AmneziaWG 2.0 (CPS) + Vision/`splice()` + TCP Brutal & UDP GSO + Per-User Mbps + Hot-Reload | تغییر مشترک (`thehole` + `gozar`) |
+| **موج ۳** | `thehole v0.2.1/v0.3.0` + `Gozar v0.6.0` | [04-core-thehole-upgrades.md](04-core-thehole-upgrades.md) | آزمون سازگاری REALITY و پوشش رگرسیون Breaker + باز کردن Edge Managed برای غیر-VLESS + `PROXY protocol v2` + REALITY ML-DSA-65 + AmneziaWG 2.0 (CPS) + Vision/`splice()` + TCP Brutal & UDP GSO + Per-User Mbps + Hot-Reload | تغییر مشترک (`thehole` + `gozar`) |
 
 ## نمودار وابستگی و ترتیب اجرا
 
 ```mermaid
 flowchart LR
+    P["PasarGuard inventory and migration fixtures"] --> W0
+    P --> M["Migration, parity and recovery tests"]
+    W0 --> G["Pilot and rollback decision"]
+    M --> R["Restore and rollback after policy changes"]
+    R --> G
+    C["Core compatibility tests"] --> W3
     W0["Wave 0: Security & Scale Hardening (gozar)"] --> W1["Wave 1: Xray v26, SRR, Clean IP & Wired thehole Gems (gozar)"]
     W1 --> W2["Wave 2: Dynamic Quotas, Remote Agent, GeoCheck & Off-Site Backup (gozar + agent)"]
     W2 --> W3["Wave 3: Non-VLESS Managed Edge, PROXYv2, ML-DSA-65, AWG 2.0 & Brutal (thehole + gozar)"]
@@ -42,12 +66,14 @@ flowchart LR
 
 ## ماتریس اولویت‌بندی (اثر واقعی در برابر هزینه)
 
+برای جایگزینی پاسارگارد، اولویت‌های [چک‌لیست انتقال](00-pasarguard.md) بر این جدول مقدم‌اند. مثلاً اگر ناوگان مبدأ Trojan دارد، تأیید حسابداری آن در حالت مدیریت‌شده شرط انتقال همان ناوگان است.
+
 | اولویت | قابلیت | موج | اثر عملی | هزینه |
 | :--- | :--- | :--- | :--- | :--- |
+| **P0** | بکاپ خارج از میزبان، بازیابی هماهنگ و بازگشت پس از تغییر طرح | پیش از پایلوت | جلوگیری از احیای دسترسی و خطای مصرف | بالا |
 | **P0** | قفل `/metrics` + رفع لو رفتن `/api/v1` با `panel_path` + رفع `ip_allowlist` پشت پروکسی | ۰ | بحرانی (امنیت و مخفی‌کاری) | کم |
 | **P0** | Rate-Limit + کش/`ETag` روی `/sub/*` + حذف `fsync` per-fetch + رفع نشت `DashMap` | ۰ | بحرانی (مقیاس‌پذیری) | کم |
-| **P0** | باندل آفلاین `Geist`/`Geist Mono`/`Vazirmatn` + حذف ردپای هاردکد `Didvan` + آپتایم زنده پنل/هسته | ۰ | بالا (ایران/مخفی‌کاری/پایش) | کم |
-| **P0** | پچ Pure-Rust REALITY برای `fp=chrome` (`Ed25519`) + معافیت `direct`/`block` از Circuit Breaker در `thehole` | ۳ (`v0.2.1`) | بالا (پایداری کراس‌پلتفرم هسته) | بسیار کم |
+| **P0** | بازتولید مشکل سازگاری REALITY و آزمون معافیت موجود `direct` و `block` | ۳ (موازی با موج صفر) | بالا (پایداری هسته) | نیازمند اندازه‌گیری |
 | **P1** | خروجی `streamSettings.finalmask` + `fm=` + XUDP + `h2Params`/`xPaddingObfsMode` + ECH کامل + Hy2 JSON + Mihomo مدرن | ۱ | بسیار بالا | متوسط |
 | **P1** | اکسپوز `no_response_fallback` (replay بسته اول) + `observatory` + `reverse` از `thehole` | ۱ | بسیار بالا (مقاومت DPI) | کم |
 | **P1** | Clean IP/CIDR Pool + SNI Pool + ارجاع به Host غیرفعال برای دانلود Split-IP + CDN-Direct / Multi-Worker | ۱ | بسیار بالا (ایران) | متوسط |
@@ -57,8 +83,9 @@ flowchart LR
 | **P1** | باز کردن Managed Edge برای Hysteria 2 / AnyTLS / TUIC / WireGuard | ۳ | بسیار بالا (معماری) | بالا |
 | **P1** | تقسیم پویای سهمیه بین نودها (Dynamic Water-Filling Lease) | ۲ | بسیار بالا (UX واقعی) | متوسط |
 | **P1** | `PROXY protocol v2` + REALITY ML-DSA-65 + REALITY Auto-Fallback (`spare_targets`) | ۲ و ۳ | بسیار بالا (تانل و stealth) | متوسط |
+| **P2** | باندل آفلاین `Geist`/`Geist Mono`/`Vazirmatn` + نام گروه قابل تنظیم در Clash/Mihomo + آپتایم زنده پنل/هسته | ۰ | بالا (ایران/مخفی‌کاری/پایش) | کم |
 | **P2** | AmneziaWG 2.0 (`I1–I5` CPS + `S3/S4` + `H1–H4` range) + TCP Brutal + UDP GSO + Vision/`splice()` | ۳ | بالا (سرعت و موبایل) | بالا |
-| **P2** | صف دستور ریموت `didvan-agent` + سوییچر اتمیک هسته (`SHA256SUMS`) + عیب‌یاب تانل از دید ایجنت + GeoCheck + بکاپ Off-Site | ۲ | بالا (عملیات ناوگان) | متوسط |
+| **P2** | صف دستور ریموت `didvan-agent` + سوییچر اتمیک هسته (`SHA256SUMS`) + عیب‌یاب تانل از دید ایجنت + GeoCheck | ۲ | بالا (عملیات ناوگان) | متوسط |
 | **P2** | وضعیت و توزیع ۱-کلیکی Rule-Setهای ایران + Per-User Mbps Limit + HMAC Webhooks + Hot-Reload بدون قطعی | ۲ و ۳ | بالا | متوسط |
 
 ## خط قرمزها — چیزهایی که عمداً اضافه نمی‌شوند (Anti-Bloat)

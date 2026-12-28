@@ -11,12 +11,26 @@ use crate::{Database, DbError, parse_dt, parse_uuid};
 
 impl Database {
     pub async fn ensure_local_node(&self) -> Result<Uuid, DbError> {
-        let existing = sqlx::query("SELECT id FROM nodes WHERE is_local = 1 LIMIT 1")
-            .fetch_optional(self.pool())
+        let mut conn = self.pool().acquire().await?;
+        if let Some(id) = Self::local_node_id(&mut conn).await? {
+            return Ok(id);
+        }
+        let mut tx = sqlx::Connection::begin_with(&mut *conn, "BEGIN IMMEDIATE").await?;
+        let id = Self::ensure_local_node_on(&mut tx).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+
+    async fn local_node_id(conn: &mut sqlx::SqliteConnection) -> Result<Option<Uuid>, DbError> {
+        let id: Option<String> = sqlx::query_scalar("SELECT id FROM nodes WHERE is_local = 1 LIMIT 1")
+            .fetch_optional(conn)
             .await?;
-        if let Some(row) = existing {
-            let id_str: String = row.try_get("id")?;
-            return parse_uuid(&id_str);
+        id.as_deref().map(parse_uuid).transpose()
+    }
+
+    pub(crate) async fn ensure_local_node_on(conn: &mut sqlx::SqliteConnection) -> Result<Uuid, DbError> {
+        if let Some(id) = Self::local_node_id(conn).await? {
+            return Ok(id);
         }
 
         let id = Uuid::new_v4();
@@ -27,7 +41,7 @@ impl Database {
         )
         .bind(id.to_string())
         .bind(&now)
-        .execute(self.pool())
+        .execute(&mut *conn)
         .await?;
 
         let direct_id = Uuid::new_v4();
@@ -40,7 +54,7 @@ impl Database {
         .bind(id.to_string())
         .bind(&now)
         .bind(block_id.to_string())
-        .execute(self.pool())
+        .execute(&mut *conn)
         .await?;
 
         Ok(id)
@@ -162,6 +176,15 @@ impl Database {
         node_id: Uuid,
         req: &UpsertInboundRequest,
     ) -> Result<InboundRecord, DbError> {
+        let mut conn = self.pool().acquire().await?;
+        Self::create_inbound_on(&mut conn, node_id, req).await
+    }
+
+    pub(crate) async fn create_inbound_on(
+        conn: &mut sqlx::SqliteConnection,
+        node_id: Uuid,
+        req: &UpsertInboundRequest,
+    ) -> Result<InboundRecord, DbError> {
         let id = Uuid::new_v4();
         let now = Utc::now();
         let now_str = now.to_rfc3339();
@@ -205,7 +228,7 @@ impl Database {
         .bind(i64::from(req.allow_all_users))
         .bind(i64::from(req.is_enabled))
         .bind(&now_str)
-        .execute(self.pool())
+        .execute(&mut *conn)
         .await?;
 
         Ok(InboundRecord {

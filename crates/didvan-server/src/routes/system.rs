@@ -188,89 +188,98 @@ pub async fn create_backup(
     ))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyExport {
+    #[serde(default)]
+    users: Vec<LegacyAccount>,
+    #[serde(default)]
+    inbounds: Vec<LegacyInbound>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyAccount {
+    username: String,
+    #[serde(alias = "traffic_limit_bytes")]
+    data_limit: i64,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyInbound {
+    #[serde(alias = "remark")]
+    tag: String,
+    #[serde(alias = "type")]
+    protocol: String,
+    #[serde(alias = "listen_port")]
+    port: u16,
+}
+
 pub async fn migrate_panel(
     State(state): State<AppState>,
     auth: AuthContext,
     Json(req): Json<PanelMigrateRequest>,
 ) -> Result<Json<PanelMigrateResponse>, ApiError> {
     auth.require_role(AdminRole::SuperAdmin)?;
-    let parsed: Value = serde_json::from_str(&req.payload_json)
-        .map_err(|e| ApiError::BadRequest(format!("invalid JSON export: {e}")))?;
-    let node_id = state.db.ensure_local_node().await?;
-
-    let mut imported_users = 0usize;
-    let mut imported_inbounds = 0usize;
-
-    if let Some(users) = parsed.get("users").and_then(Value::as_array) {
-        for item in users {
-            if let Some(username) = item.get("username").and_then(Value::as_str) {
-                let limit_bytes = item
-                    .get("data_limit")
-                    .or_else(|| item.get("traffic_limit_bytes"))
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
-                let token = password::generate_token();
-                if state
-                    .db
-                    .create_user(
-                        username,
-                        None,
-                        "active",
-                        limit_bytes,
-                        None,
-                        None,
-                        0,
-                        &token,
-                        "none",
-                        Some(auth.admin.id),
-                    )
-                    .await
-                    .is_ok()
-                {
-                    imported_users += 1;
-                }
-            }
-        }
+    if !matches!(req.source_panel.as_str(), "marzban" | "3x-ui" | "s-ui") {
+        return Err(ApiError::BadRequest(
+            "Unsupported source. PasarGuard requires a separate migration review.".into(),
+        ));
     }
-
-    if let Some(inbounds) = parsed.get("inbounds").and_then(Value::as_array) {
-        for (idx, item) in inbounds.iter().enumerate() {
-            let tag = item
-                .get("tag")
-                .or_else(|| item.get("remark"))
-                .and_then(Value::as_str)
-                .map_or_else(|| format!("{}-in-{idx}", req.source_panel), str::to_owned);
-            let protocol = item
-                .get("protocol")
-                .or_else(|| item.get("type"))
-                .and_then(Value::as_str)
-                .unwrap_or("vless")
-                .to_owned();
-            let port = item
-                .get("port")
-                .or_else(|| item.get("listen_port"))
-                .and_then(Value::as_u64)
-                .and_then(|p| u16::try_from(p).ok())
-                .unwrap_or(443);
-
-            let upsert = UpsertInboundRequest {
-                remark: tag.clone(),
-                tag,
-                protocol,
-                port,
-                is_enabled: false,
-                ..UpsertInboundRequest::default()
-            };
-            if state.db.create_inbound(node_id, &upsert).await.is_ok() {
-                imported_inbounds += 1;
-            }
-        }
+    let export: LegacyExport = serde_json::from_str(&req.payload_json)
+        .map_err(|_| ApiError::BadRequest("Invalid or unsupported legacy export fields".into()))?;
+    if export.users.is_empty() && export.inbounds.is_empty() {
+        return Err(ApiError::BadRequest("Empty legacy export".into()));
     }
-
-    Ok(Json(PanelMigrateResponse {
-        imported_users,
-        imported_inbounds,
-    }))
+    let mut users = Vec::with_capacity(export.users.len());
+    for (index, user) in export.users.into_iter().enumerate() {
+        if user.username.trim().is_empty() || user.data_limit < 0 {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid user at row {}",
+                index + 1
+            )));
+        }
+        users.push(didvan_db::system::LegacyUser {
+            username: user.username,
+            limit_bytes: user.data_limit,
+            token: password::generate_token(),
+        });
+    }
+    let mut inbounds = Vec::with_capacity(export.inbounds.len());
+    for (index, inbound) in export.inbounds.into_iter().enumerate() {
+        if inbound.tag.trim().is_empty() || inbound.protocol.trim().is_empty() || inbound.port == 0
+        {
+            return Err(ApiError::BadRequest(format!(
+                "Invalid inbound at row {}",
+                index + 1
+            )));
+        }
+        inbounds.push(UpsertInboundRequest {
+            tag: inbound.tag,
+            protocol: inbound.protocol,
+            port: inbound.port,
+            is_enabled: false,
+            allow_all_users: false,
+            ..UpsertInboundRequest::default()
+        });
+    }
+    match state
+        .db
+        .import_legacy(auth.admin.id, &users, &inbounds)
+        .await
+    {
+        Ok(()) => Ok(Json(PanelMigrateResponse {
+            imported_users: users.len(),
+            imported_inbounds: inbounds.len(),
+        })),
+        Err(didvan_db::DbError::Sqlx(sqlx::Error::Database(err))) if err.is_unique_violation() => {
+            Err(ApiError::Conflict(
+                "Duplicate legacy record. No changes were saved.".into(),
+            ))
+        }
+        Err(err) => Err(err.into()),
+    }
 }
 
 pub async fn system_version(
@@ -316,6 +325,7 @@ pub async fn openapi_spec() -> Json<Value> {
             "/api/v1/hosts": { "get": { "summary": "List ordered host profiles" }, "put": { "summary": "Save versioned host profiles" } },
             "/api/v1/hosts/{node}/{inbound}": { "put": { "summary": "Replace subscription hosts using previous and hosts arrays" } },
             "/api/v1/nodes": { "get": { "summary": "List fleet nodes" }, "post": { "summary": "Register edge node" } },
+            "/api/v1/system/legacy-subscriptions": { "get": { "summary": "Legacy subscription usage for super admins" } },
             "/api/v1/system/settings": { "get": { "summary": "Get panel network & HTTPS settings" }, "put": { "summary": "Update panel settings" } },
             "/api/v1/system/tls/issue": { "post": { "summary": "Issue or renew panel TLS/ACME certificate" } },
             "/api/v1/system/restart": { "post": { "summary": "Trigger graceful panel restart" } },
@@ -1213,13 +1223,22 @@ pub fn spawn_backup_scheduler(db: Database, vault: Arc<SecretVault>, events: Eve
                 continue;
             }
 
-            if let Err(err) = run_scheduled_backup(&db, &vault, &sched).await {
-                warn!(error = %err, "scheduled backup failed");
-                let _ = db
-                    .record_backup_schedule_run(&format!("error: {err}"))
-                    .await;
-            } else {
-                let _ = db.record_backup_schedule_run("ok").await;
+            let status = match run_scheduled_backup(&db, &vault, &sched).await {
+                Ok(()) => "ok".to_owned(),
+                Err(err) => {
+                    warn!(error = %err, "scheduled backup failed");
+                    events.publish_alert(AlertSeverity::Critical, "Scheduled Backup Failed", &err);
+                    format!("error: {err}")
+                }
+            };
+            if let Err(err) = db.record_backup_schedule_run(&status).await {
+                warn!(error = %err, "failed to record backup status");
+                events.publish_alert(
+                    AlertSeverity::Critical,
+                    "Backup Status Unavailable",
+                    "Could not persist the last backup result",
+                );
+            } else if status == "ok" {
                 events.publish_alert(
                     AlertSeverity::Info,
                     "Scheduled Backup Completed",
@@ -1258,28 +1277,7 @@ async fn run_scheduled_backup(
         .await
         .map_err(|e| e.to_string())?;
 
-    let endpoint = sched.s3_endpoint.trim();
-    let bucket = sched.s3_bucket.trim();
-    if (endpoint.starts_with("https://") || endpoint.starts_with("http://")) && !bucket.is_empty() {
-        let upload_url = format!(
-            "{}/{}/{}",
-            endpoint.trim_end_matches('/'),
-            bucket.trim_matches('/'),
-            filename
-        );
-        if let Ok(client) = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(20))
-            .build()
-        {
-            let _ = client
-                .put(&upload_url)
-                .header("content-type", "application/json")
-                .header("x-didvan-sha256", &sha256)
-                .body(encrypted.clone())
-                .send()
-                .await;
-        }
-    }
+    let offsite = verify_offsite_backup(sched, &filename, encrypted, &sha256).await;
 
     let keep = usize::try_from(sched.retention_count.max(1)).unwrap_or(14);
     if let Ok(mut rd) = tokio::fs::read_dir(&dir).await {
@@ -1296,6 +1294,58 @@ async fn run_scheduled_backup(
         }
     }
 
+    offsite
+}
+
+async fn verify_offsite_backup(
+    sched: &BackupScheduleView,
+    filename: &str,
+    encrypted: String,
+    sha256: &str,
+) -> Result<(), String> {
+    let endpoint = sched.s3_endpoint.trim();
+    let bucket = sched.s3_bucket.trim().trim_matches('/');
+    if endpoint.is_empty() && sched.s3_bucket.trim().is_empty() {
+        return Ok(());
+    }
+    if bucket.is_empty() || !(endpoint.starts_with("https://") || endpoint.starts_with("http://")) {
+        return Err("offsite destination is incomplete".into());
+    }
+    let url = format!("{}/{bucket}/{filename}", endpoint.trim_end_matches('/'));
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "offsite client initialization failed")?;
+    let payload = axum::body::Bytes::from(encrypted);
+    let response = client
+        .put(&url)
+        .header("content-type", "application/json")
+        .header("x-didvan-sha256", sha256)
+        .body(payload.clone())
+        .send()
+        .await
+        .map_err(|_| "offsite upload failed")?;
+    if !response.status().is_success() {
+        return Err(format!("offsite upload returned {}", response.status()));
+    }
+    let mut remote = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|_| "offsite readback failed")?;
+    if remote.status() != StatusCode::OK {
+        return Err(format!("offsite readback returned {}", remote.status()));
+    }
+    let mut remaining = payload.as_ref();
+    while let Some(chunk) = remote.chunk().await.map_err(|_| "offsite readback failed")? {
+        remaining = remaining
+            .strip_prefix(chunk.as_ref())
+            .ok_or("offsite content mismatch")?;
+    }
+    if !remaining.is_empty() {
+        return Err("offsite content truncated".into());
+    }
     Ok(())
 }
 

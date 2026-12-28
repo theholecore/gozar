@@ -158,7 +158,7 @@ async fn main() {
 
     let zurvan_shutdown = zurvan.clone();
 
-    let state = AppState::new(
+    let mut state = AppState::new(
         db.clone(),
         vault,
         zurvan.clone(),
@@ -169,6 +169,7 @@ async fn main() {
     )
     .with_listen(args.listen);
 
+    configure_recovery(&mut state).await;
     if !didvan_zurvan::external_core() {
         spawn_zurvan_autostart(state.clone());
         didvan_server::routes::zurvan::watch_core(state.clone());
@@ -342,4 +343,17 @@ async fn reset_admin_password(
     }
     println!("{target_user}");
     Ok(())
+}
+
+async fn configure_recovery(state: &mut AppState) {
+    if didvan_server::recovery::journal::attach(state).await.is_err() {
+        error!("could not bind independent revocation log");
+        std::process::exit(1);
+    }
+    if let Some(path) = std::env::var_os("GOZAR_LINKS_CONFIG")
+        && didvan_server::routes::legacy::configure(state, path.into()).await.is_none()
+    {
+        error!("could not activate legacy subscription settings, key, mappings or listener");
+        std::process::exit(1);
+    }
 }

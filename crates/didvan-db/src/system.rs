@@ -16,7 +16,50 @@ pub struct ApiKeyAuthRecord {
     pub created_by: Option<Uuid>,
 }
 
+pub struct LegacyUser {
+    pub username: String,
+    pub limit_bytes: i64,
+    pub token: String,
+}
+
+impl std::fmt::Debug for LegacyUser {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LegacyUser").finish_non_exhaustive()
+    }
+}
+
 impl Database {
+    pub async fn import_legacy(
+        &self,
+        owner: Uuid,
+        users: &[LegacyUser],
+        inbounds: &[didvan_shared::UpsertInboundRequest],
+    ) -> Result<(), DbError> {
+        let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
+        let node = Self::ensure_local_node_on(&mut tx).await?;
+        for user in users {
+            Self::create_user_on(
+                &mut tx,
+                &user.username,
+                None,
+                "disabled",
+                user.limit_bytes,
+                None,
+                None,
+                0,
+                &user.token,
+                "none",
+                Some(owner),
+            )
+            .await?;
+        }
+        for inbound in inbounds {
+            Self::create_inbound_on(&mut tx, node, inbound).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn list_api_keys(&self) -> Result<Vec<ApiKeyView>, DbError> {
         let rows = sqlx::query(
             "SELECT id, name, key_prefix, scope, last_used_at, created_at FROM api_keys ORDER BY created_at DESC",

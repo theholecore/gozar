@@ -18,6 +18,8 @@ struct AgentArgs {
         default_value = "http://127.0.0.1:8443"
     )]
     controller_url: String,
+    #[arg(long, env = "GOZAR_CONTROLLER_CA_FILE")]
+    controller_ca_file: Option<std::path::PathBuf>,
     #[arg(long, env = "DIDVAN_NODE_NAME", default_value = "edge-node")]
     node_name: String,
     #[arg(long, env = "DIDVAN_API_KEY")]
@@ -55,6 +57,18 @@ fn endpoints(input: &str) -> Option<Vec<String>> {
             })
         }))
     .then_some(urls)
+}
+
+fn controller_client(ca: Option<&std::path::Path>) -> Result<reqwest::Client, ()> {
+    let mut builder = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .redirect(reqwest::redirect::Policy::none());
+    if let Some(path) = ca {
+        let bytes = std::fs::read(path).map_err(|_| ())?;
+        let root = reqwest::Certificate::from_pem(&bytes).map_err(|_| ())?;
+        builder = builder.tls_built_in_root_certs(false).add_root_certificate(root);
+    }
+    builder.build().map_err(|_| ())
 }
 
 fn retryable(err: &reqwest::Error) -> bool {
@@ -121,6 +135,7 @@ async fn main() {
     let args = AgentArgs::parse();
     let urls = endpoints(&args.controller_url).unwrap_or_default();
     if urls.is_empty()
+        || (args.controller_ca_file.is_some() && urls.iter().any(|url| !url.starts_with("https://")))
         || args.api_key.as_deref().is_none_or(str::is_empty)
         || args
             .zurvan_token
@@ -143,11 +158,10 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(6))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .unwrap_or_else(|_| std::process::exit(1));
+    let client = controller_client(args.controller_ca_file.as_deref()).unwrap_or_else(|()| {
+        tracing::error!("failed to configure controller TLS trust");
+        std::process::exit(1)
+    });
 
     let ready = readiness();
     let mut sys = System::new();
@@ -330,4 +344,10 @@ fn rejects_unsafe_controller_lists() {
     ] {
         assert!(endpoints(bad).is_none());
     }
+}
+
+#[test]
+fn rejects_missing_private_controller_ca() {
+    assert!(controller_client(Some(std::path::Path::new("/missing/test-ca.pem"))).is_err());
+    assert!(controller_client(None).is_ok());
 }

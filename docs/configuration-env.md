@@ -4,6 +4,16 @@ Gozar (`gozar` / `didvan-server`) and its edge daemon (`gozar-agent` / `didvan-a
 
 ---
 
+## Standalone backup service
+
+See [setup and restore](roadmap/00-backup-recovery.md) and [example configuration](../packaging/backup.example.json). Configure the independent journal on the controller before taking the first archive.
+
+| Variable | Consumers | Purpose |
+| --- | --- | --- |
+| `DIDVAN_MASTER_KEY` | Controller, backup and migration tools | Existing vault key, at least 32 bytes for the tools |
+| `GOZAR_RECOVERY_KEY_FILE` | Backup and encrypted migration restore | Private file with a separate recovery secret, mode 0600 |
+| `GOZAR_REVOCATION_LOG` | Controller and recovery tools | Absolute path on independent durable storage. Recovery disables all subscribers if the journal cannot be trusted. |
+
 ## `gozar` (`didvan-server`) Environment Variables
 
 | Variable | Default | Description |
@@ -11,6 +21,7 @@ Gozar (`gozar` / `didvan-server`) and its edge daemon (`gozar-agent` / `didvan-a
 | `DIDVAN_LISTEN` | `0.0.0.0:8443` | TCP bind address and port for the panel server |
 | `DIDVAN_DATABASE_URL` | `sqlite://didvan.db` | SQLite database URL (installer sets `sqlite:///var/lib/didvan/didvan.db`) |
 | `DIDVAN_MASTER_KEY` | *(required in prod)* | Master secret for Argon2id + AES-256-GCM `SecretVault` encryption |
+| `GOZAR_LINKS_CONFIG` | *(unset)* | File path for [signed PasarGuard links](roadmap/00-legacy-subscriptions.md), exact HTTPS bases and optional loopback listener |
 | `DIDVAN_PANEL_PATH` | `/` | Stealth URL prefix (e.g., `/dc06exnc33`) |
 | `DIDVAN_TLS_CERT` | *(unset)* | Path to PEM fullchain certificate (e.g., `/etc/didvan/certs/panel.crt`) |
 | `DIDVAN_TLS_KEY` | *(unset)* | Path to PEM private key (e.g., `/etc/didvan/certs/panel.key`) |
@@ -29,6 +40,7 @@ Gozar (`gozar` / `didvan-server`) and its edge daemon (`gozar-agent` / `didvan-a
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `DIDVAN_CONTROLLER_URL` | `http://127.0.0.1:8443` | Primary Gozar controller URL (including stealth path if configured) |
+| `GOZAR_CONTROLLER_CA_FILE` | *(unset)* | Optional PEM trust anchor for private controller TLS. When set, every controller URL must use HTTPS and only this CA is trusted. |
 | `DIDVAN_NODE_NAME` | `edge-node` | Unique node name matching the Fleet registry |
 | `DIDVAN_API_KEY` | *(unset)* | Scoped `dv_live_...` admin API key for heartbeat & config sync |
 | `DIDVAN_ZURVAN_API_URL` | `http://127.0.0.1:9090` | Local Zurvan Core API URL on the edge node |

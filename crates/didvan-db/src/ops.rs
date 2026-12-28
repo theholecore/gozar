@@ -60,6 +60,27 @@ impl Database {
         reset_strategy: &str,
         owner_admin_id: Option<Uuid>,
     ) -> Result<UserRecord, DbError> {
+        let mut conn = self.pool().acquire().await?;
+        Self::create_user_on(
+            &mut conn, username, email, status, traffic_limit_bytes, expire_at,
+            on_hold_duration_secs, ip_limit, sub_token, reset_strategy, owner_admin_id,
+        ).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn create_user_on(
+        conn: &mut sqlx::SqliteConnection,
+        username: &str,
+        email: Option<&str>,
+        status: &str,
+        traffic_limit_bytes: i64,
+        expire_at: Option<DateTime<Utc>>,
+        on_hold_duration_secs: Option<i64>,
+        ip_limit: i32,
+        sub_token: &str,
+        reset_strategy: &str,
+        owner_admin_id: Option<Uuid>,
+    ) -> Result<UserRecord, DbError> {
         let id = Uuid::new_v4();
         let now = Utc::now();
         let now_str = now.to_rfc3339();
@@ -81,7 +102,7 @@ impl Database {
         .bind(owner_admin_id.map(|u| u.to_string()))
         .bind(&now_str)
         .bind(status=="provisioning")
-        .execute(self.pool())
+        .execute(&mut *conn)
         .await?;
 
         Ok(UserRecord {
@@ -158,17 +179,35 @@ impl Database {
     pub async fn list_all_user_inbound_bindings(
         &self,
     ) -> Result<Vec<didvan_shared::UserInboundBinding>, DbError> {
-        let rows = sqlx::query(
-            "SELECT b.user_id, b.inbound_id, b.credential_kind, b.credential_enc, b.extra_json, \
+        self.inbound_bindings(None).await
+    }
+
+    pub async fn user_inbound_bindings(
+        &self,
+        user: Uuid,
+    ) -> Result<Vec<didvan_shared::UserInboundBinding>, DbError> {
+        self.inbound_bindings(Some(user)).await
+    }
+
+    async fn inbound_bindings(
+        &self,
+        user: Option<Uuid>,
+    ) -> Result<Vec<didvan_shared::UserInboundBinding>, DbError> {
+        let sql = "SELECT b.user_id, b.inbound_id, b.credential_kind, b.credential_enc, b.extra_json, \
              (b.enabled AND (b.direct_access OR EXISTS (SELECT 1 FROM user_groups ug \
              JOIN inbound_groups g ON ug.group_id=g.id AND NOT g.is_disabled \
              JOIN inbound_group_members gm ON gm.group_id=g.id WHERE ug.user_id=b.user_id AND gm.inbound_id=b.inbound_id))) AS enabled, \
              CASE WHEN json_valid(i.transport_json) THEN \
              COALESCE(lower(json_extract(i.transport_json, '$.type')) = 'worker-ws', 0) ELSE 0 END AS worker \
-             FROM user_inbounds b JOIN inbounds i ON i.id = b.inbound_id",
-        )
-        .fetch_all(self.pool())
-        .await?;
+             FROM user_inbounds b JOIN inbounds i ON i.id = b.inbound_id";
+        let rows = if let Some(id) = user {
+            sqlx::query(&format!("{sql} WHERE b.user_id = ?1"))
+                .bind(id.to_string())
+                .fetch_all(self.pool())
+                .await?
+        } else {
+            sqlx::query(sql).fetch_all(self.pool()).await?
+        };
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
             let user_str: String = row.try_get("user_id")?;
@@ -615,9 +654,11 @@ impl Database {
     }
 
     pub async fn run_scheduled_traffic_resets(&self) -> Result<u64, DbError> {
+        let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
         let now = Utc::now();
+        let now_str = now.to_rfc3339();
         let day_key = now.format("%Y-%m-%d").to_string();
-        let week_key = now.format("%Y-W%W").to_string();
+        let week_key = now.date_naive().week(chrono::Weekday::Mon).first_day().format("%Y-W%W").to_string();
         let month_key = now.format("%Y-%m").to_string();
         let mut reset_total = 0_u64;
 
@@ -626,11 +667,26 @@ impl Database {
             ("weekly", "last_reset_weekly", week_key),
             ("monthly", "last_reset_monthly", month_key),
         ] {
-            let last = self.get_setting(setting_key).await?;
-            if last.as_deref() == Some(current_period.as_str()) {
+            let last: Option<String> =
+                sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
+                    .bind(setting_key)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            if last.as_ref().is_some_and(|previous| previous >= &current_period) {
                 continue;
             }
-            let now_str = now.to_rfc3339();
+            sqlx::query(
+                "INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
+            )
+            .bind(setting_key)
+            .bind(&current_period)
+            .bind(&now_str)
+            .execute(&mut *tx)
+            .await?;
+            if last.is_none() {
+                continue;
+            }
             let u_res = sqlx::query(
                 "UPDATE users SET traffic_used_bytes = 0, raw_used=0, \
                  status = CASE WHEN status = 'limited' THEN 'active' ELSE status END, \
@@ -638,7 +694,7 @@ impl Database {
             )
             .bind(&now_str)
             .bind(strategy)
-            .execute(self.pool())
+            .execute(&mut *tx)
             .await?;
             let i_res = sqlx::query(
                 "UPDATE inbounds SET traffic_used_bytes = 0, updated_at = ?1 \
@@ -646,13 +702,28 @@ impl Database {
             )
             .bind(&now_str)
             .bind(strategy)
-            .execute(self.pool())
+            .execute(&mut *tx)
             .await?;
             reset_total = reset_total
                 .saturating_add(u_res.rows_affected())
                 .saturating_add(i_res.rows_affected());
-            let _ = self.set_setting(setting_key, &current_period).await;
         }
+        let imported = sqlx::query(
+            "UPDATE users SET traffic_used_bytes=0,raw_used=0,
+             status=CASE WHEN status='limited' THEN 'active' ELSE status END, updated_at=?
+             WHERE id IN (SELECT user_id FROM imported_resets WHERE next_at<=?)",
+        )
+        .bind(&now_str)
+        .bind(now.timestamp())
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE imported_resets SET next_at=?+interval_days*86400 WHERE next_at<=?")
+            .bind(now.timestamp())
+            .bind(now.timestamp())
+            .execute(&mut *tx)
+            .await?;
+        reset_total = reset_total.saturating_add(imported.rows_affected());
+        tx.commit().await?;
         Ok(reset_total)
     }
 
@@ -809,14 +880,21 @@ impl Database {
     }
 
     pub async fn reset_user_traffic(&self, id: Uuid) -> Result<bool, DbError> {
-        let now = Utc::now().to_rfc3339();
+        let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
+        let now = Utc::now();
         let res = sqlx::query(
             "UPDATE users SET traffic_used_bytes = 0, raw_used=0, status = CASE WHEN status = 'limited' THEN 'active' ELSE status END, updated_at = ?1 WHERE id = ?2",
         )
-        .bind(&now)
+        .bind(now.to_rfc3339())
         .bind(id.to_string())
-        .execute(self.pool())
+        .execute(&mut *tx)
         .await?;
+        sqlx::query("UPDATE imported_resets SET next_at=?+interval_days*86400 WHERE user_id=?")
+            .bind(now.timestamp())
+            .bind(id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         Ok(res.rows_affected() > 0)
     }
 

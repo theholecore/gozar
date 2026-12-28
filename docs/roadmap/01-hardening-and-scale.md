@@ -4,6 +4,8 @@
 
 ---
 
+ترتیب پیشنهادی و سناریوهای بازگشت در [برنامهٔ اجرا](00-delivery.md) آمده‌اند.
+
 ## ۰.۱) قفل کردن `/metrics` و جداسازی مسیر ادمین (`panel_path`)
 
 ### مشکل فعلی در کد
@@ -17,7 +19,7 @@
    - اگر ست نباشد، فقط از loopback (`127.0.0.1` / `::1`) یا نشست معتبر ادمین (`AuthContext`) اجازه دسترسی داده شود.
 2. **اعمال واقعی `DIDVAN_PANEL_PATH` و Decoy Response:**
    - وقتی `prefix` غیر از `/` است، `/api/v1` و `serve_spa` **فقط** زیر `{prefix}` مانت شوند (نه روی ریشه `/`).
-   - درخواست‌های ناشناس بیرون از `{prefix}`، `/sub/{token}`، `/portal/{token}`، `/health` و `/live` پاسخ `404 Not Found` خنثی بدون هدر لودهنده (یا صفحه استاتیک Decoy قابل تنظیم) برگردانند.
+   - بیرون از پیشوند، مسیرهای مدیریتی و SPA پاسخ خنثی `404` بدهند. مسیرهای عمومی پورتال، اشتراک، دارایی‌ها، ACME، سلامت و سیاست مستقل متریک را طبق [جدول سازگاری](00-delivery.md) حفظ کنید. پیش از حذف آدرس قبلی عامل، مهاجرت آن را آزمایش کنید.
    - مسیر `/api/v1/openapi.json` نیز صرفاً زیر `{prefix}` یا با نشست احراز هویت شده در دسترس باشد.
 
 ---
@@ -48,7 +50,7 @@
 2. **کش هوشمند سابسکریپشن + `ETag` (`304 Not Modified`):**
    - افزودن یک کش کوتاه‌عمر در حافظه (مثلاً با TTL ۳۰ ثانیه + invalidation فوری هنگام تغییر کاربر، هاست، اینباند، نود یا تنظیمات ساب) کلیدخورده با `(user_id, format, ua_class, host)`.
    - محاسبه `ETag` با SHA-256 روی بدنه + هدرهای `subscription-userinfo`.
-   - اگر کلاینت `If-None-Match` منطبق فرستاد، پاسخ فوری `304 Not Modified` بدون انتقال مجدد بدنه.
+   - پیش از پاسخ از کش یا ارسال `304`، اعتبار توکن، وضعیت حساب، سهمیه و محدودیت دستگاه را دوباره بررسی کنید. فقط برای نمایش مجاز و یکسان با `If-None-Match` منطبق، پاسخ بدون بدنه بدهید.
 3. **سخت‌سازی لایه HTTP در `lib.rs`:**
    - افزودن `TimeoutLayer` (مثلاً ۳۰ ثانیه برای APIهای عادی، استثنا برای `/ws` و `/zurvan/geofiles/refresh`).
    - محدود کردن اندازه بدنه مسیرهای Pre-Auth (مثل `/auth/login` و `/auth/passkeys/*`) به ۶۴ کیلوبایت برای جلوگیری از Pre-Auth Body DoS.
@@ -107,11 +109,11 @@
 
 ### مشکل فعلی در کد
 - در `crates/didvan-server/src/lib.rs` (خط ۱۳۱)، هدر CSP به `https://fonts.googleapis.com` و `https://fonts.gstatic.com` اجازه می‌دهد و فرانت‌اند فونت را از سرور گوگل لود می‌کند (در ایران کند/مسدود و از نظر مخفی‌کاری نامطلوب).
-- در `crates/didvan-server/src/share_uri.rs` (خطوط ۱۰۳۸، ۱۱۴۷ و ۱۱۶۰) و `routes/payload.rs` (خطوط ۸۵ و ۸۶)، نام گروه پیش‌فرض `Didvan` هاردکد شده است.
+- از کامیت `41f98a9`، تولیدکننده در `share_uri.rs` و اعتبارسنج در `routes/payload.rs` از نام ثابت `Gozar` استفاده می‌کنند. تغییر برند انجام شده و انتخاب نام از تنظیمات باقی مانده است.
 
 ### تغییرات مهندسی
 - باندل محلی فایل‌های `woff2` فونت‌های `Geist`، `Geist Mono` و `Vazirmatn` داخل `web/` و حذف کامل `fonts.googleapis.com` و `fonts.gstatic.com` از `index.html` و هدر CSP در `lib.rs`.
-- جایگزینی نام گروه `Didvan` در خروجی Clash/Mihomo با مقدار `profile_title` از `SubSettings` (با fallback خنثی مثل `Proxy`) و به‌روزرسانی هم‌زمان validator در `routes/payload.rs` و تست‌های `share_uri.rs`.
+- جایگزینی نام گروه `Gozar` در خروجی Clash/Mihomo با مقدار `profile_title` از `SubSettings` (با fallback خنثی مثل `Proxy`) و به‌روزرسانی هم‌زمان validator در `routes/payload.rs` و تست‌های `share_uri.rs`.
 
 ---
 
@@ -132,7 +134,7 @@
 - تست یکپارچه در `crates/didvan-server/tests/api_flow.rs`:
   1. درخواست بدون احراز هویت به `/metrics` از IP غیرلوکال ← `401` یا `403`.
   2. درخواست به `/api/v1/users` وقتی `panel_path = "/ops-secret"` است ← `404`، ولی `/ops-secret/api/v1/users` ← معتبر.
-  3. ارسال ۶۱ درخواست سریع به `/sub/{token}` ← دریافت `429` + `Retry-After`.
+  3. با سقف آزمایشی ۶۰ درخواست در دقیقه، ارسال ۶۱ درخواست سریع به `/sub/{token}` ← دریافت `429` + `Retry-After`.
   4. ارسال درخواست دوم به `/sub/{token}` با `If-None-Match` ← `304 Not Modified`.
   5. بررسی DevTools / شبکه در مرورگر: صفر درخواست به `fonts.googleapis.com`، `fonts.gstatic.com` یا `api.github.com` در بارگذاری پیش‌فرض پنل.
   6. بررسی `/api/v1/system/version` و صفحه Overview: نمایش دقیق `panel_uptime_secs` و آپتایم هسته در کنار آپتایم سیستم‌عامل.

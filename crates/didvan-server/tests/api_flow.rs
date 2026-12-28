@@ -2399,3 +2399,5 @@ async fn routing_outbound_node_scopes_updates_trace_and_nested_toml()
     assert!(toml_text.contains("public_key = \"pub-key-sample\""));
     Ok(())
 }
+
+mod stabilization;

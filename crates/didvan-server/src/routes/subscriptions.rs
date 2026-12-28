@@ -312,6 +312,9 @@ pub async fn delete_subscription(
             "subscription belongs to another owner".into(),
         ));
     }
+    if let Some(user) = &existing {
+        crate::recovery::journal::record(&state, id, &user.sub_token).await?;
+    }
     if !state.db.delete_subscription(id).await? {
         return Err(ApiError::NotFound("subscription not found".to_owned()));
     }
@@ -475,7 +478,7 @@ pub async fn subscription_uris(
     if !matches!(status, "active" | "on_hold") && inbounds.is_empty() {
         return Err(ApiError::NotFound("subscription not available".into()));
     }
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let bindings = state.db.user_inbound_bindings(sub.id).await?;
     let host_str = req_host.as_ref().map(|h| h.0.as_str());
     let host = resolve_panel_host(host_str, &headers, &uri);
     Ok(Json(build_share_uris(
@@ -500,7 +503,7 @@ pub async fn public_portal_data(
         return Err(ApiError::NotFound("subscription not available".into()));
     }
     let (inbounds, online_nodes) = visible_inbounds(&state, &sub, status).await?;
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let bindings = state.db.user_inbound_bindings(sub.id).await?;
     let host_str = req_host.as_ref().map(|h| h.0.as_str());
     let host = resolve_panel_host(host_str, &headers, &uri);
     let scheme = panel_scheme(&headers);
@@ -690,12 +693,15 @@ fn build_sub_response(
 
 pub async fn public_sub_endpoint(
     State(state): State<AppState>,
-    req_host: Option<Host>,
+    method: axum::http::Method,
     headers: HeaderMap,
     uri: Uri,
     Path(token): Path<String>,
     Query(query): Query<SubFormatQuery>,
 ) -> Result<Response, ApiError> {
+    if state.legacy_links.is_some() && token.contains('.') {
+        return super::legacy::download(State(state), method, headers, uri, Query(query)).await;
+    }
     if is_browser_request(&headers, &query) {
         return Ok(crate::assets::serve_public_sub_html());
     }
@@ -704,16 +710,33 @@ pub async fn public_sub_endpoint(
         .get_subscription_by_token(&token)
         .await?
         .ok_or_else(|| ApiError::NotFound("subscription not found".to_owned()))?;
-    let status = effective_status(&sub);
+    render_download(&state, &headers, &uri, &query, &sub, LinkOrigin::Native).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LinkOrigin {
+    Native,
+    PasarGuard,
+}
+
+pub(super) async fn render_download(
+    state: &AppState,
+    headers: &HeaderMap,
+    uri: &Uri,
+    query: &SubFormatQuery,
+    sub: &SubscriptionProfile,
+    origin: LinkOrigin,
+) -> Result<Response, ApiError> {
+    let status = effective_status(sub);
     let active_user = matches!(status, "active" | "on_hold");
-    let (mut inbounds, _) = resolve_subscription_inbounds(&state, &sub, status).await?;
+    let (mut inbounds, _) = resolve_subscription_inbounds(state, sub, status).await?;
     if !active_user && inbounds.is_empty() {
         return Err(ApiError::NotFound("subscription not available".into()));
     }
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
-    let host = resolve_panel_host(req_host.as_ref().map(|h| h.0.as_str()), &headers, &uri);
-    let raw_format = subscription_format(&query, &headers);
-    let template = resolve_template(&state, raw_format).await?;
+    let bindings = state.db.user_inbound_bindings(sub.id).await?;
+    let host = resolve_panel_host(None, headers, uri);
+    let raw_format = subscription_format(query, headers);
+    let template = resolve_template(state, raw_format).await?;
     let format = template.as_ref().map_or(raw_format, |t| t.format.as_str());
     if active_user {
         inbounds.retain(|ib| {
@@ -726,12 +749,15 @@ pub async fn public_sub_endpoint(
         "No confirmed route available",
     ).into_response();
     if inbounds.is_empty() { return Ok(unavailable()); }
-    inbounds.retain(|ib| super::payload::supports(ib, format));
+    inbounds.retain(|ib| {
+        (origin == LinkOrigin::Native || ib.protocol == "vless")
+            && super::payload::supports(ib, format)
+    });
     if inbounds.is_empty() {
         return Ok((StatusCode::NOT_ACCEPTABLE, [(header::CACHE_CONTROL,"no-store")],
             "No route compatible with this client format").into_response());
     }
-    let sub_settings = load_sub_settings(&state).await;
+    let sub_settings = load_sub_settings(state).await;
     if let Some(t) = &template {
         inbounds.sort_by_key(|ib| ib.sub_sort_order);
         t.prepare(&mut inbounds, &sub.username);
@@ -743,7 +769,7 @@ pub async fn public_sub_endpoint(
             ib.sub_sort_order = i32::try_from(idx).unwrap_or(i32::MAX);
         }
     }
-    let (content_type, raw_body) = render_payload(format, &host, &sub, &inbounds, &bindings);
+    let (content_type, raw_body) = render_payload(format, &host, sub, &inbounds, &bindings);
     let interval = template
         .as_ref()
         .map_or(sub_settings.update_interval_hours, |t| t.interval);
@@ -755,8 +781,8 @@ pub async fn public_sub_endpoint(
     if !super::payload::valid(format,&body,inbounds.len()) {
         return Ok(unavailable());
     }
-    super::devices::record(&state, sub.id, &headers, format).await?;
-    Ok(build_sub_response(&sub, content_type, body, interval, &sub_settings))
+    super::devices::record(state, sub.id, headers, format).await?;
+    Ok(build_sub_response(sub, content_type, body, interval, &sub_settings))
 }
 
 #[cfg(test)]

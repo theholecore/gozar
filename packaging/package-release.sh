@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 [[ "$(uname -sm)" == "Linux x86_64" ]]
 version=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)
 app=gozar
-names=(gozar gozar-agent)
-aliases=(didvan-server didvan-agent)
+names=(gozar gozar-agent gozar-migrate gozar-backup)
+aliases=(didvan-server didvan-agent gozar-migrate gozar-backup)
 bundle="$app-v$version-linux-x86_64"
 out=${1:-dist}
 mkdir -p "$out"
@@ -16,10 +16,10 @@ mkdir "$stage/$bundle"
 for i in "${!names[@]}"; do
     install -m755 "target/release/${aliases[i]}" "$stage/$bundle/${names[i]}"
 done
-cp LICENSE RELEASE.md install.sh "$stage/$bundle/"
+cp LICENSE RELEASE.md install.sh packaging/gozar-backup.service packaging/backup.example.json packaging/gozar-ledger.service packaging/ledger.example.json packaging/backup-fleet.example.json "$stage/$bundle/"
 git rev-parse HEAD > "$stage/$bundle/REVISION"
 echo "$version" > "$stage/$bundle/VERSION"
 timestamp=$(git log -1 --format=%ct)
-(cd "$stage/$bundle" && sha256sum "${names[@]}" VERSION REVISION LICENSE RELEASE.md install.sh > SHA256SUMS)
+(cd "$stage/$bundle" && sha256sum "${names[@]}" VERSION REVISION LICENSE RELEASE.md install.sh gozar-backup.service backup.example.json gozar-ledger.service ledger.example.json backup-fleet.example.json > SHA256SUMS)
 tar --sort=name --mtime="@$timestamp" --owner=0 --group=0 --numeric-owner -C "$stage" -czf "$out/$bundle.tar.gz" "$bundle"
 (cd "$out" && sha256sum "$bundle.tar.gz" > SHA256SUMS)

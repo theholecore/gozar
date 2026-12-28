@@ -1,0 +1,12 @@
+{
+  "listen": "10.77.0.12:7444",
+  "ledger_id": "29a15c81-bd8a-41f0-81d1-e191d1b34075",
+  "ledger_file": "/var/lib/gozar-edge/edge.ledger",
+  "allow_activation": false,
+  "incoming": "/var/lib/gozar-ledger/incoming",
+  "ca_file": "/etc/gozar-ledger/ca.pem",
+  "cert_file": "/etc/gozar-ledger/edge1.pem",
+  "key_file": "/etc/gozar-ledger/edge1.key",
+  "reader_cert": "/etc/gozar-ledger/collector.pem",
+  "writer_cert": "/etc/gozar-ledger/recovery.pem"
+}

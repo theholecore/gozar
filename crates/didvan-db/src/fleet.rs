@@ -256,6 +256,11 @@ impl Database {
     }
 
     pub async fn recover_provisioning(&self, managed: bool) -> Result<(), DbError> {
+        if sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM migration_job WHERE complete=0)")
+            .fetch_one(self.pool()).await?
+        {
+            return Err(DbError::InvalidData("incomplete server migration".into()));
+        }
         if !managed {
             let pinned: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM node_ledgers JOIN nodes ON nodes.id=node_id WHERE is_local=1)",

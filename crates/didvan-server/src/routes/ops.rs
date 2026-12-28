@@ -510,6 +510,9 @@ async fn apply_bulk_single(
     req: &BulkUserActionRequest,
 ) -> Result<(), ApiError> {
     let id = user.id;
+    if matches!(req.action.as_str(), "delete" | "disable" | "revoke_sub") {
+        crate::recovery::journal::record(state, id, &user.sub_token).await?;
+    }
     match req.action.as_str() {
         "enable" => {
             let _ = state.db.update_user_status(id, "active").await?;
@@ -1040,7 +1043,7 @@ fn ip_in_allowlist(caller: IpAddr, rules: &[String]) -> bool {
     })
 }
 
-async fn agent_node(
+pub(super) async fn agent_node(
     state: &AppState,
     auth: &AuthContext,
     caller_ip: IpAddr,
@@ -1809,6 +1812,9 @@ pub async fn update_user(
         Some(raw) => Some(validate_user_note(raw)?),
         None => None,
     };
+    if new_token.is_some() || req.status.as_deref().is_some_and(|s| !matches!(s, "active" | "on_hold")) {
+        crate::recovery::journal::record(&state, id, &existing.sub_token).await?;
+    }
     let mut updated = state
         .db
         .update_user_details(

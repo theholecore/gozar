@@ -1,0 +1,9 @@
+{
+  "source": "/var/lib/didvan",
+  "store": "/var/lib/gozar-backup/archives",
+  "restore_root": "/var/lib/gozar-backup/restores",
+  "keep": 7,
+  "interval_minutes": 60,
+  "listen": "127.0.0.1:7001",
+  "admin_token_file": "/etc/gozar-backup/admin.token"
+}

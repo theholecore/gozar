@@ -1,6 +1,12 @@
-## Unreleased paired XHTTP changes
+## Release v0.4.0
 
-Local debug builds passed the [Split-IP matrix](docs/split-ip.md#isolated-verification) with shared, independent and mixed identities. This does not qualify a release package or establish network availability. No minimum released version has been assigned.
+Pair the Linux x86_64 distribution with thehole v0.4.0. The archive includes the panel, agent, gozar-migrate and gozar-backup. Verify the archive and its internal checksums before installation. Take an online backup of the controller database and every node ledger, save keys separately and verify a recovery copy before switching versions. Schema migrations 0026–0032 run on startup. Keep the current ledgers during rollback and reconcile new usage before restoring any older database.
+
+The release includes tunnel management, migration previews, legacy subscription handling and [backup and recovery](docs/operations-backups.md). Use a fresh isolated database for migration trials. The 72-hour recovery exercise and a live migration pilot remain open.
+
+### Paired XHTTP changes
+
+Local debug builds passed the [Split-IP matrix](docs/split-ip.md#isolated-verification) with shared, independent and mixed identities. This does not qualify a release package or establish network availability. Use matching v0.4.0 components. See [capacity test scope](https://github.com/theholecore/thehole/blob/v0.4.0/docs/capacity.md).
 
 The [adaptive XMUX preset](docs/split-ip.md#adaptive-xmux) expands to standard client fields. A local run on 2026-12-27 used Xray 26.12.22, Throne 1.4.6 (embedded Xray 26.11.9) and the native client with TOML and URI input. The eight combinations of upload mode and independent TLS or REALITY identities passed on loopback. The REALITY load run completed 8000 exchanges with 16 workers per client run. TLS used the lab CA or test certificate pins. Mobile network performance remains unmeasured.
 

@@ -87,6 +87,7 @@ const WorkersPage = lazyWithReload(() =>
   import("@/pages/WorkersPage").then((m) => ({ default: m.WorkersPage })),
 );
 const HostsPage = lazyWithReload(() => import("@/pages/HostsPage").then((m) => ({ default: m.HostsPage })));
+const TunnelsPage = lazyWithReload(() => import("@/pages/TunnelsPage").then((m) => ({ default: m.TunnelsPage })));
 const NodesPage = lazyWithReload(() =>
   import("@/pages/NodesPage").then((m) => ({ default: m.NodesPage })),
 );
@@ -252,6 +253,7 @@ function AuthenticatedLayout({ pathname }: { pathname: string }) {
     if (pathname === "/subscriptions") return <SubscriptionsPage />;
     if (pathname === "/users") return <UsersPage />;
     if (pathname === "/nodes") return <NodesPage />;
+    if (pathname === "/tunnels" && authStatus.admin?.role === "super_admin") return <TunnelsPage />;
     if (pathname === "/hosts" && hasPerm("hosts")) return <HostsPage />;
     if (pathname === "/workers" && authStatus.admin?.role === "super_admin") return <WorkersPage />;
     if (pathname === "/operations") return <OperationsPage />;
@@ -336,6 +338,7 @@ const ratesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/traffi
 const subscriptionsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/subscriptions", component: () => null });
 const usersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/users", component: () => null });
 const nodesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/nodes", component: () => null });
+const tunnelsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/tunnels", component: () => null });
 const hostsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/hosts", component: () => null });
 const workersRoute = createRoute({ getParentRoute: () => rootRoute, path: "/workers", component: () => null });
 const operationsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/operations", component: () => null });
@@ -359,6 +362,7 @@ const routeTree = rootRoute.addChildren([
   subscriptionsRoute,
   usersRoute,
   nodesRoute,
+  tunnelsRoute,
   hostsRoute,
   workersRoute,
   operationsRoute,

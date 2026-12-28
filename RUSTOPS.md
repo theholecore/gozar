@@ -1,6 +1,6 @@
 # Gozar on RustOps
 
-Use the matching `codex/worker-ingress` branches on Linux amd64. Keep one replica of each service. The panel owns the administrative database and renews policy on a separate core every ten seconds. The core owns its usage ledger. A new pair starts without a public VPN listener.
+Use the matching `master` branches on Linux amd64. Keep one replica of each service. The panel owns the administrative database and renews policy on a separate core every ten seconds. The core owns its usage ledger. A new pair starts without a public VPN listener.
 
 ## Publish the images
 
@@ -18,7 +18,7 @@ Use the matching `codex/worker-ingress` branches on Linux amd64. Keep one replic
 
 The panel publishes 127.0.0.1:8443. Its /health returns 503 until the ledger and an active confirmed lease agree. Back up the SQLite volume, the core ledger volume and secrets together. Restore a matching pair with both services stopped. Image rollback does not roll back data. Existing host installations require an explicit offline data migration before first startup.
 
-See the [core guide](https://github.com/theholecore/thehole/blob/codex/worker-ingress/RUSTOPS.md) for data ingress. The optional Worker is deployed separately.
+See the [core guide](https://github.com/theholecore/thehole/blob/master/RUSTOPS.md) for data ingress. The optional Worker is deployed separately.
 
 ## Local verification
 

@@ -10,9 +10,12 @@ pub mod auth;
 pub mod ops;
 pub mod proxy;
 pub mod subscriptions;
+pub mod legacy;
 pub mod system;
 pub mod zurvan;
 mod workers;
+mod tunnels;
+mod tunnel_enroll;
 
 use axum::Router;
 use axum::routing::{delete, get, post, put};
@@ -204,6 +207,17 @@ pub fn api_router() -> Router<AppState> {
             "/nodes/{id}/agent-key/rotate",
             post(system::rotate_node_agent_key),
         )
+        .route("/agent/tunnels/releases", post(tunnels::quality::inventory))
+        .route("/tunnels/peers/{id}/release", post(tunnels::quality::select))
+        .route("/tunnels/import", post(tunnels::batch))
+        .route("/tunnels/{id}/quality", get(tunnels::quality::history).post(tunnels::quality::configure))
+        .route("/agent/tunnels", post(tunnels::sync))
+        .route("/agent/tunnels/enroll", post(tunnel_enroll::enroll))
+        .route("/tunnels", get(tunnels::list).put(tunnels::save))
+        .route("/tunnels/metrics", get(tunnels::metrics))
+        .route("/tunnels/{id}/actions", post(tunnels::action))
+        .route("/tunnels/{id}", delete(tunnels::remove))
+        .route("/tunnels/peers/{id}", delete(tunnels::forget))
         .route("/agent/heartbeat", post(ops::agent_heartbeat))
         .route("/agent/traffic/snapshot", post(ops::agent_traffic_report))
         .route("/agent/sync", get(ops::agent_sync))
@@ -235,6 +249,7 @@ pub fn api_router() -> Router<AppState> {
             get(system::get_backup_schedule).put(system::update_backup_schedule),
         )
         .route("/system/backups/restore", post(system::restore_backup))
+        .route("/system/legacy-subscriptions", get(legacy::stats))
         .route("/system/migrate", post(system::migrate_panel))
         .route("/system/version", get(system::system_version))
         .route("/openapi.json", get(system::openapi_spec))

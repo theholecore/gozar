@@ -69,7 +69,7 @@ cargo test --workspace
 
 ## Pull Request & Commit Guidelines
 
-1. Fork the repository and create a focused branch from `codex/worker-ingress` (or `master` for baseline fixes).
+1. Fork the repository and create a focused branch from `master`.
 2. Use **Conventional Commits** (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`, `docs: ...`, `chore: ...`).
 3. Keep PRs focused on a single feature, bug fix, or improvement.
 4. Add unit or integration tests (`crates/didvan-server/tests/api_flow.rs`) for new endpoints, RBAC rules, or URI generation.

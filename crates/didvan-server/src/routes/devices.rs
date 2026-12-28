@@ -106,6 +106,7 @@ pub async fn record(
         "clash" | "singbox" | "zurvan" | "xray" | "raw" => format,
         _ => "base64",
     };
+    let _writer = state.fetch_writer.lock().await;
     if !state
         .db
         .record_fetch(id, digest.as_deref(), kind, client)

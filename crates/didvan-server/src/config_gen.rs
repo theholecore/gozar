@@ -257,13 +257,25 @@ pub fn matching_users<'a>(
     {
         return Vec::new();
     }
+    let mut access = std::collections::HashMap::new();
+    let mut workers = std::collections::HashSet::new();
+    for binding in bindings {
+        if binding.inbound_id == ib.id {
+            access.entry(binding.user_id).or_insert(binding.enabled);
+        }
+        if ib.allow_all_users && binding.worker && binding.enabled {
+            workers.insert(binding.user_id);
+        }
+    }
     users
         .iter()
         .filter(|u| {
             matches!(u.status.as_str(), "active" | "on_hold")
                 && u.expire_at.is_none_or(|t| t > chrono::Utc::now())
                 && (u.traffic_limit_bytes == 0 || u.traffic_used_bytes < u.traffic_limit_bytes)
-                && is_user_allowed_on_inbound(ib, u.id, bindings)
+                && access.get(&u.id).copied().unwrap_or_else(|| {
+                    ib.allow_all_users && !workers.contains(&u.id)
+                })
         })
         .collect()
 }

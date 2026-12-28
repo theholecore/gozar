@@ -244,3 +244,72 @@ async fn operator_access_and_queued_renewal() -> Result {
     assert!(db.next_plans().await?.is_empty());
     Ok(())
 }
+
+#[tokio::test]
+async fn per_user_bindings_preserve_enabled_state_and_isolation() -> Result {
+    let db = Database::connect("sqlite::memory:").await?;
+    let node = db.ensure_local_node().await?;
+    let ib = db
+        .create_inbound(
+            node,
+            &UpsertInboundRequest {
+                tag: "split".into(),
+                port: 18443,
+                ..Default::default()
+            },
+        )
+        .await?;
+    for name in ["alpha", "beta"] {
+        let user = db
+            .create_user(name, None, "active", 0, None, None, 1, name, "none", None)
+            .await?;
+        db.bind_user_inbounds(user.id, &[ib.id], name).await?;
+        let rows = db.user_inbound_bindings(user.id).await?;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].user_id, user.id);
+        assert_eq!(rows[0].credential_enc, name);
+        assert!(rows[0].enabled);
+        sqlx::query("UPDATE user_inbounds SET enabled=0 WHERE user_id=?1")
+            .bind(user.id.to_string())
+            .execute(db.pool())
+            .await?;
+        let disabled = db.user_inbound_bindings(user.id).await?;
+        assert_eq!(disabled.len(), 1);
+        assert!(!disabled[0].enabled);
+    }
+    assert_eq!(db.list_all_user_inbound_bindings().await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn concurrent_local_node_bootstrap_returns_one_complete_node() -> Result {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("bootstrap.db");
+    let db = Database::connect(&format!("sqlite://{}", path.display())).await?;
+    let guard = db.pool().begin_with("BEGIN IMMEDIATE").await?;
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..32 {
+        let db = db.clone();
+        tasks.spawn(async move { db.ensure_local_node().await });
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    guard.rollback().await?;
+    let mut first = None;
+    while let Some(result) = tasks.join_next().await {
+        let id = result??;
+        assert_eq!(*first.get_or_insert(id), id);
+    }
+    let id = first.ok_or("no result")?;
+    let nodes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nodes WHERE is_local = 1")
+        .fetch_one(db.pool())
+        .await?;
+    assert_eq!(nodes, 1);
+    let outputs: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM outbounds WHERE node_id = ? AND tag IN ('direct', 'block')",
+    )
+    .bind(id.to_string())
+    .fetch_one(db.pool())
+    .await?;
+    assert_eq!(outputs, 2);
+    Ok(())
+}

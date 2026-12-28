@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   Network,
+  Cable,
   PanelLeftClose,
   PanelLeftOpen,
   Route,
@@ -66,6 +67,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   { id: "rates", path: "/traffic-rates", labelKey: "nav.rates", icon: Percent },
   { id: "nodes", path: "/nodes", labelKey: "nav.nodes", icon: Server },
+  { id: "tunnels", path: "/tunnels", labelKey: "nav.tunnels", icon: Cable },
   {
     id: "inbounds",
     path: "/inbounds",
@@ -116,7 +118,7 @@ export function canVisit(
   permissions?: Record<string, "none" | "read" | "write">,
 ) {
   if (admin.role === "super_admin") return true;
-  if (id === "workers" || id === "rates") return false;
+  if (id === "tunnels" || id === "workers" || id === "rates") return false;
   if (id === "cores" || id === "hosts") {
     const level = permissions?.[id];
     return level === "read" || level === "write";

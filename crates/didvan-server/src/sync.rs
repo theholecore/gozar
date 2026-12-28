@@ -129,15 +129,19 @@ pub async fn policy(
         crate::split_pair::materialize(state, ib, node)?;
     }
     let allocations = state.db.allocations(node).await?;
-    let rates = state.db.rates().await?;
     let mut outbounds = state.db.list_outbounds().await?;
     outbounds.retain(|ob| ob.node_ids.is_empty() || ob.node_ids.contains(&node));
     let mut rules = state.db.list_routing_rules().await?;
     rules.retain(|rl| rl.node_ids.is_empty() || rl.node_ids.contains(&node));
     let rule_sets = state.db.list_rule_sets().await?;
-    let mut users = state.db.list_users().await?;
-    users.retain(|u| allocations.contains_key(&u.id));
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let (users, bindings, rates) = if allocations.is_empty() {
+        (Vec::new(), Vec::new(), Default::default())
+    } else {
+        let mut users = state.db.list_users().await?;
+        users.retain(|u| allocations.contains_key(&u.id));
+        let bindings = state.db.list_all_user_inbound_bindings().await?;
+        (users, bindings, state.db.rates().await?)
+    };
     let dns = match state.db.get_setting(DNS_SETTINGS_KEY).await? {
         Some(raw) => {
             serde_json::from_str::<SplitDnsConfig>(&raw).unwrap_or_else(|_| default_split_dns())
@@ -426,7 +430,7 @@ pub async fn sync_user_live_add(state: &AppState, user_id: Uuid) -> Result<(), A
         return Ok(());
     }
     let inbounds = state.db.list_inbounds().await?;
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let bindings = state.db.user_inbound_bindings(user.id).await?;
     let mut assigned = false;
     for ib in inbounds.iter().filter(|i| i.is_enabled) {
         if crate::config_gen::matching_users(ib, std::slice::from_ref(&user), &bindings).is_empty()

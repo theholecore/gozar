@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 revision=$(git rev-parse HEAD)
 branch=refs/heads/codex/rustops-edge
-[[ $(git ls-remote origin refs/heads/codex/worker-ingress | cut -f1) == "$revision" ]]
+[[ $(git ls-remote origin refs/heads/master | cut -f1) == "$revision" ]]
 [[ $(gh run list -R theholecore/gozar --workflow rustops.yml --commit "$revision" --limit 1 --json conclusion --jq '.[0].conclusion') == success ]]
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

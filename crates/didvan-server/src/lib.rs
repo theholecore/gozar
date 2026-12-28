@@ -1,3 +1,4 @@
+pub mod recovery;
 pub mod accounting;
 pub mod assets;
 pub mod auth;
@@ -98,6 +99,12 @@ pub fn build_router(state: AppState) -> Router {
             "/.well-known/acme-challenge/{token}",
             get(routes::system::acme_challenge_handler),
         );
+    if state.legacy_links.is_some() {
+        root_router = root_router
+            .route("/sub/{token}/", get(routes::legacy::download))
+            .route("/sub/{token}/{format}", get(routes::legacy::download))
+            .route("/sub/{token}/{format}/", get(routes::legacy::download));
+    }
     if prefix != "/portal" && !prefix.starts_with("/portal/") {
         root_router = root_router.route(
             "/portal/{token}",
@@ -114,7 +121,9 @@ pub fn build_router(state: AppState) -> Router {
     root_router
         .merge(panel_router)
         .layer(CompressionLayer::new())
-        .layer(TraceLayer::new_for_http())
+        .layer(TraceLayer::new_for_http().make_span_with(|request: &Request| {
+            tracing::debug_span!("http", method = %request.method())
+        }))
         .layer(SetResponseHeaderLayer::overriding(
             X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),

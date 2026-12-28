@@ -94,7 +94,8 @@ pub fn spawn_telemetry_tasks(
 ) {
     let host_bus = events.clone();
     tokio::spawn(async move {
-        let mut sys = System::new_all();
+        let mut sys = System::new();
+        sys.refresh_cpu_all();
         let mut networks = Networks::new_with_refreshed_list();
         let mut interval = tokio::time::interval(Duration::from_secs(1));
 

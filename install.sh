@@ -3,8 +3,8 @@ set -euo pipefail
 umask 022
 cd -- "$(dirname -- "$0")"
 app=gozar
-names=(gozar gozar-agent)
-aliases=(didvan-server didvan-agent)
+names=(gozar gozar-agent gozar-migrate gozar-backup)
+aliases=(didvan-server didvan-agent gozar-migrate gozar-backup)
 [[ -f SHA256SUMS && -f VERSION ]] || { echo "Run install.sh from the extracted release archive" >&2; exit 1; }
 sha256sum --strict -c SHA256SUMS
 version=$(<VERSION)
@@ -16,9 +16,11 @@ trap 'rm -rf -- "$stage"' EXIT
 mkdir "$stage/bin"
 for i in "${!names[@]}"; do
     install -m755 "${names[i]}" "$stage/bin/${names[i]}"
-    ln -s "${names[i]}" "$stage/bin/${aliases[i]}"
+    if [[ "${names[i]}" != "${aliases[i]}" ]]; then
+        ln -s "${names[i]}" "$stage/bin/${aliases[i]}"
+    fi
 done
-install -m644 VERSION REVISION RELEASE.md LICENSE "$stage/bin/"
+install -m644 VERSION REVISION RELEASE.md LICENSE gozar-backup.service backup.example.json gozar-ledger.service ledger.example.json backup-fleet.example.json "$stage/bin/"
 if [[ -d "$dir/$version" ]]; then
     diff -qr "$stage/bin" "$dir/$version"
 else

@@ -1,0 +1,23 @@
+[Unit]
+Description=Gozar node ledger transfer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gozar-ledger
+Group=gozar-ledger
+UMask=0077
+ExecStart=/usr/local/bin/gozar-backup ledger-serve --config /etc/gozar-ledger/node.json
+StateDirectory=gozar-ledger
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/gozar-ledger
+
+[Install]
+WantedBy=multi-user.target

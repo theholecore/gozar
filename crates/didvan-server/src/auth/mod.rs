@@ -285,7 +285,7 @@ impl FromRequestParts<AppState> for AuthContext {
         if ctx.edge.is_some()
             && !matches!(
                 route,
-                "agent/sync" | "agent/heartbeat" | "agent/traffic/snapshot"
+                "agent/tunnels" | "agent/tunnels/releases" | "agent/tunnels/enroll" | "agent/sync" | "agent/heartbeat" | "agent/traffic/snapshot"
             )
         {
             return Err(ApiError::Forbidden(

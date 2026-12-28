@@ -116,7 +116,7 @@ async fn eligible(
     purpose: RouteUse,
 ) -> Result<Vec<InboundRecord>, ApiError> {
     let (mut rows, _) = subscriptions::routes_for(state, sub, status, catalog, purpose).await?;
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let bindings = state.db.user_inbound_bindings(sub.id).await?;
     rows.retain(|i| {
         i.is_enabled && crate::config_gen::is_user_allowed_on_inbound(i, sub.id, &bindings)
     });
@@ -132,7 +132,7 @@ pub(super) async fn preflight(state: &AppState, token: &str, status: &str) -> Re
         .ok_or_else(|| invalid("Missing order"))?;
     let rows = eligible(state, &sub, status, &catalog, RouteUse::Order).await?;
     let formats = std::env::var("GOZAR_ORDER_FORMATS").unwrap_or_else(|_| "raw".into());
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let bindings = state.db.user_inbound_bindings(sub.id).await?;
     for fmt in formats.split(',').map(str::trim) {
         let usable: Vec<_> = rows
             .iter()
@@ -450,7 +450,7 @@ pub(super) async fn plan(
     if let Some(stage) = current(&state, catalogs[0].1.version).await? {
         catalogs.push((stage.id.to_string(), stage.candidate));
     }
-    let bindings = state.db.list_all_user_inbound_bindings().await?;
+    let bindings = state.db.user_inbound_bindings(sub.id).await?;
     let mut expected = Expected {
         entries: HashSet::new(),
         recovery: state.recovery_probe.lock().ok().and_then(|v| *v),

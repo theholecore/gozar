@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/theholecore/gozar/releases/tag/v0.3.0">
+  <a href="https://github.com/theholecore/gozar/releases/tag/v0.4.0">
     <img src="https://img.shields.io/github/v/release/theholecore/gozar?style=flat-square&color=007BB5&label=release" alt="Latest Release">
   </a>
   <a href="https://github.com/theholecore/gozar/actions/workflows/rustops.yml">
@@ -27,7 +27,7 @@
     <img src="https://img.shields.io/badge/rust-edition%202024-F08700?style=flat-square&logo=rust&logoColor=white" alt="Rust Edition 2024">
   </a>
   <a href="https://github.com/theholecore/thehole">
-    <img src="https://img.shields.io/badge/core-thehole%20v0.2.0-007BB5?style=flat-square" alt="Paired Core">
+    <img src="https://img.shields.io/badge/core-thehole%20v0.4.0-007BB5?style=flat-square" alt="Paired Core">
   </a>
   <a href="https://github.com/theholecore/gozar/stargazers">
     <img src="https://img.shields.io/github/stars/theholecore/gozar?style=flat-square&color=6E6E6E" alt="GitHub Stars">
@@ -51,7 +51,7 @@
 - [Architecture](#architecture)
 - [Key Features](#key-features)
 - [Quick Start](#quick-start)
-- [Split-IP in the development build](#split-ip-in-the-development-build)
+- [Split-IP in v0.4.0](#split-ip-in-v040)
 - [Paired Core Compatibility](#paired-core-compatibility)
 - [Build and Verify](#build-and-verify)
 - [Documentation &amp; Roadmap](#documentation--roadmap)
@@ -78,6 +78,10 @@
 | <img src=".github/assets/screenshot-routing.png" alt="Routing &amp; Outbounds" width="460"> | <img src=".github/assets/screenshot-users.png" alt="Clients &amp; Quotas" width="460"> |
 | **Persian (RTL) Public Portal** | **Passkey &amp; Operator Login** |
 | <img src=".github/assets/screenshot-portal-fa.png" alt="Persian RTL Public Portal" width="460"> | <img src=".github/assets/screenshot-login.png" alt="Login Screen" width="460"> |
+| **Split-IP settings** | **Service tunnels** |
+| <img src=".github/assets/screenshot-split-ip.png" alt="XHTTP stream settings" width="460"> | <img src=".github/assets/screenshot-tunnels.png" alt="Tunnels" width="460"> |
+
+Screenshots use a temporary local installation with synthetic accounts.
 
 </details>
 
@@ -123,12 +127,12 @@ flowchart LR
 
 ### 1. Download Release Archive (Linux x86_64)
 
-Download `gozar-v0.3.0-linux-x86_64.tar.gz` and `SHA256SUMS` from [**Releases**](https://github.com/theholecore/gozar/releases/tag/v0.3.0) (requires glibc 2.39+):
+Download `gozar-v0.4.0-linux-x86_64.tar.gz` and `SHA256SUMS` from [**Releases**](https://github.com/theholecore/gozar/releases/tag/v0.4.0) (requires glibc 2.39+):
 
 ```bash
 sha256sum --strict -c SHA256SUMS
-tar -xzf gozar-v0.3.0-linux-x86_64.tar.gz
-bash gozar-v0.3.0-linux-x86_64/install.sh
+tar -xzf gozar-v0.4.0-linux-x86_64.tar.gz
+bash gozar-v0.4.0-linux-x86_64/install.sh
 ```
 
 Read [RELEASE.md](RELEASE.md) for managed ledger setup, recovery procedures, and current qualification limits.
@@ -145,14 +149,15 @@ See [RUSTOPS.md](RUSTOPS.md) for the complete container stack, persistent volume
 
 ---
 
-## Split-IP in the development build
+## Split-IP in v0.4.0
 
-Two managed nodes can use independent ports, paths, hosts, TLS or REALITY identities, XMUX and padding. See the [setup and local checks](docs/split-ip.md) or [Persian guide](docs/split-ip-fa.md). Upgrade Gozar, both agents and both cores together. These additions are unreleased and outside the version table below.
+Two managed nodes can use independent ports, paths, hosts, TLS or REALITY identities, XMUX and padding. See the [setup and local checks](docs/split-ip.md) or [Persian guide](docs/split-ip-fa.md). Upgrade Gozar, both agents and both cores together. Read the [1,000-account test report](https://github.com/theholecore/thehole/blob/v0.4.0/docs/capacity.md) before planning capacity.
 
 ## Paired Core Compatibility
 
 | Gozar Release | Branch | Compatible `thehole` Core | Notes |
 | :--- | :--- | :--- | :--- |
+| [`v0.4.0`](https://github.com/theholecore/gozar/releases/tag/v0.4.0) | `master` | [`v0.4.0`](https://github.com/theholecore/thehole/releases/tag/v0.4.0) | Independent Split-IP, adaptive XMUX, UDP, tunnel tools, backup and migration utilities. |
 | [`v0.3.0`](https://github.com/theholecore/gozar/releases/tag/v0.3.0) | `master` | [`v0.2.0`](https://github.com/theholecore/thehole/releases/tag/v0.2.0) | Node-scoped Ledger Routing &amp; Outbounds, hosts Mux/Fragment, multi-format preview, and optional Cloudflare Worker WSS ingress. |
 | [`v0.2.0`](https://github.com/theholecore/gozar/releases/tag/v0.2.0) | `master` | [`v0.2.0`](https://github.com/theholecore/thehole/releases/tag/v0.2.0) | Baseline paired release with REALITY worker and managed SQLite ledger. |
 
@@ -198,6 +203,7 @@ Full bilingual documentation and interactive guides are hosted at **[https://the
 | [docs/fleet-nodes.md](docs/fleet-nodes.md) | Multi-node edge fleet (`gozar-agent`) and weighted traffic multipliers |
 | [docs/routing-dns.md](docs/routing-dns.md) | Unified Ledger Routing &amp; Outbounds, `.zrs` rule-sets, and Split-DNS / FakeIP |
 | [docs/inbound-protocols.md](docs/inbound-protocols.md) | Supported protocols, transports, TLS/REALITY, and 6-tab Inbound Editor |
+| [PasarGuard migration](docs/roadmap/00-server-migration.md) | Offline transfer and [previous subscription links](docs/roadmap/00-legacy-subscriptions.md) for signed VLESS subscriptions |
 | [docs/subscription-engine.md](docs/subscription-engine.md) | Share URI generation, multi-format `/sub/{token}`, and `/portal/{token}` |
 | [docs/user-management.md](docs/user-management.md) | Client lifecycle states, multi-protocol credentials, and accounting rollups |
 | [docs/split-ip.md](docs/split-ip.md) | Split-IP with XHTTP, TLS, or REALITY |
@@ -205,6 +211,7 @@ Full bilingual documentation and interactive guides are hosted at **[https://the
 | [docs/api-reference.md](docs/api-reference.md) | REST API and Provisioning API guide |
 | [docs/configuration-env.md](docs/configuration-env.md) | Environment variables reference |
 | [docs/security-auth.md](docs/security-auth.md) | Authentication, RBAC, Passkeys, TOTP, and `nftables` firewall |
+| [Independent backup and recovery](docs/roadmap/00-backup-recovery.md) | Standalone gozar-backup service, encrypted SQLite archives, off-site transfer and reviewed restores |
 | [docs/operations-backups.md](docs/operations-backups.md) | Diagnostics, encrypted AES-256-GCM backups, panel migration, and metrics |
 
 ---

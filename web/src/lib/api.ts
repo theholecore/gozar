@@ -1091,6 +1091,13 @@ export interface RestoreBackupResponse {
 }
 
 export const systemApi = {
+  legacySubscriptions: () => apiFetch<{
+    enabled: boolean;
+    remaining: number;
+    downloads: number;
+    users_30d: number;
+    last_used_at: number | null;
+  }>("/system/legacy-subscriptions"),
   getPanelSettings: () => apiFetch<PanelSettingsView>("/system/settings"),
   updatePanelSettings: (req: UpdatePanelSettingsRequest) =>
     apiFetch<PanelSettingsView>("/system/settings", {

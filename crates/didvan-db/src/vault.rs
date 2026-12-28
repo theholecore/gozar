@@ -63,12 +63,16 @@ impl SecretVault {
     }
 
     pub fn encrypt(&self, plaintext: &str) -> Result<String, VaultError> {
+        self.encrypt_bytes(plaintext.as_bytes())
+    }
+
+    pub fn encrypt_bytes(&self, plaintext: &[u8]) -> Result<String, VaultError> {
         let cipher = Aes256Gcm::new_from_slice(&self.key).map_err(|_| VaultError::Encrypt)?;
         let mut nonce_bytes = [0u8; NONCE_LEN];
         rand::thread_rng().fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from_slice(&nonce_bytes);
         let ciphertext = cipher
-            .encrypt(nonce, plaintext.as_bytes())
+            .encrypt(nonce, plaintext)
             .map_err(|_| VaultError::Encrypt)?;
         let encoded_nonce = STANDARD.encode(nonce_bytes);
         let encoded_ct = STANDARD.encode(ciphertext);
@@ -76,6 +80,10 @@ impl SecretVault {
     }
 
     pub fn decrypt(&self, envelope: &str) -> Result<String, VaultError> {
+        String::from_utf8(self.decrypt_bytes(envelope)?).map_err(|_| VaultError::Decrypt)
+    }
+
+    pub fn decrypt_bytes(&self, envelope: &str) -> Result<Vec<u8>, VaultError> {
         let stripped = envelope
             .strip_prefix(VAULT_PREFIX)
             .ok_or(VaultError::InvalidFormat)?;
@@ -93,10 +101,7 @@ impl SecretVault {
             .map_err(|_| VaultError::InvalidFormat)?;
         let cipher = Aes256Gcm::new_from_slice(&self.key).map_err(|_| VaultError::Decrypt)?;
         let nonce = Nonce::from_slice(&nonce_bytes);
-        let plaintext = cipher
-            .decrypt(nonce, ciphertext.as_ref())
-            .map_err(|_| VaultError::Decrypt)?;
-        String::from_utf8(plaintext).map_err(|_| VaultError::Decrypt)
+        cipher.decrypt(nonce, ciphertext.as_ref()).map_err(|_| VaultError::Decrypt)
     }
 }
 

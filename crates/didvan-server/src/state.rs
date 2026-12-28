@@ -105,12 +105,14 @@ impl Lease {
 
 #[derive(Debug, Clone)]
 pub struct AppState {
+    pub legacy_links: Option<Arc<crate::routes::legacy::LegacyLinks>>,
     pub started: Instant,
     pub recovery_probe: Arc<std::sync::Mutex<Option<Uuid>>>,
     pub last_exit: Arc<std::sync::Mutex<Option<String>>>,
     pub pending: Arc<DashMap<Uuid, Lease>>,
     pub applied: Arc<DashMap<Uuid, Lease>>,
     pub config_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) fetch_writer: Arc<tokio::sync::Mutex<()>>,
     pub db: Database,
     pub vault: Arc<SecretVault>,
     pub zurvan: ZurvanBridge,
@@ -137,12 +139,14 @@ impl AppState {
         secure_cookies: bool,
     ) -> Self {
         Self {
+            legacy_links: None,
             started: Instant::now(),
             last_exit: Arc::default(),
             recovery_probe: Arc::default(),
             pending: Arc::default(),
             applied: Arc::default(),
             config_lock: Arc::default(),
+            fetch_writer: Arc::default(),
             db,
             vault: Arc::new(vault),
             zurvan,

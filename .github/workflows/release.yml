@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.3.0)"
+        description: "Release tag (e.g. v0.4.0)"
         required: true
-        default: "v0.3.0"
+        default: "v0.4.0"
         type: string
       prerelease:
         description: "Mark draft release as prerelease"
@@ -77,6 +77,9 @@ jobs:
           mkdir -p "$STAGE"
           cp "target/${{ matrix.target }}/release/didvan-server" "$STAGE/didvan-server"
           cp "target/${{ matrix.target }}/release/didvan-agent" "$STAGE/didvan-agent"
+          cp "target/${{ matrix.target }}/release/gozar-migrate" "$STAGE/gozar-migrate"
+          cp "target/${{ matrix.target }}/release/gozar-backup" "$STAGE/gozar-backup"
+          cp packaging/gozar-backup.service packaging/backup.example.json packaging/gozar-ledger.service packaging/ledger.example.json packaging/backup-fleet.example.json "$STAGE/"
           cp packaging/didvan "$STAGE/didvan"
           cp packaging/didvan.service "$STAGE/didvan.service"
           chmod +x "$STAGE/didvan-server" "$STAGE/didvan-agent" "$STAGE/didvan"

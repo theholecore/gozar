@@ -1,0 +1,24 @@
+[Unit]
+Description=Gozar backup and recovery
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/gozar-revocations
+
+[Service]
+Type=simple
+User=gozar-backup
+Group=gozar-backup
+UMask=0077
+EnvironmentFile=/etc/gozar-backup/backup.env
+ExecStart=/usr/local/bin/gozar-backup serve --config /etc/gozar-backup/backup.json
+StateDirectory=gozar-backup
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gozar-backup /mnt/gozar-revocations
+
+[Install]
+WantedBy=multi-user.target
