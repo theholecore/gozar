@@ -20,7 +20,7 @@ use crate::auth::{
 use crate::error::ApiError;
 use crate::state::AppState;
 
-const SESSION_TTL_HOURS: i64 = 24;
+pub(crate) const SESSION_TTL_HOURS: i64 = 24;
 
 #[derive(Debug, Deserialize)]
 pub struct AuditQuery {
@@ -71,7 +71,7 @@ fn user_agent(headers: &HeaderMap) -> String {
         .to_owned()
 }
 
-fn build_session_cookie(token: String, secure: bool) -> Cookie<'static> {
+pub(crate) fn build_session_cookie(token: String, secure: bool) -> Cookie<'static> {
     let mut cookie = Cookie::new(SESSION_COOKIE_NAME, token);
     cookie.set_http_only(true);
     cookie.set_same_site(SameSite::Strict);

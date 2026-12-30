@@ -1855,4 +1855,25 @@ export const opsParityApi = {
       method: "PUT",
       body: JSON.stringify(req),
     }),
+  getTelegramMiniApp: () =>
+    apiFetch<TelegramMiniAppSettings>("/system/telegram-miniapp"),
+  updateTelegramMiniApp: (req: UpdateTelegramMiniAppSettingsRequest) =>
+    apiFetch<TelegramMiniAppSettings>("/system/telegram-miniapp", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
 };
+
+export interface TelegramMiniAppSettings {
+  enabled: boolean;
+  bot_username: string;
+  has_bot_token: boolean;
+  max_auth_age_secs: number;
+}
+
+export interface UpdateTelegramMiniAppSettingsRequest {
+  enabled: boolean;
+  bot_username: string;
+  bot_token: string | null;
+  max_auth_age_secs: number;
+}

@@ -396,6 +396,8 @@ pub async fn openapi_spec() -> Json<Value> {
         ("/api/v1/system/backups/schedule", json!({ "get": { "summary": "Get automated backup schedule" }, "put": { "summary": "Update automated backup schedule" } })),
         ("/api/v1/system/backups/restore", json!({ "post": { "summary": "Restore encrypted backup snapshot" } })),
         ("/api/v1/auth/temp-key", json!({ "post": { "summary": "Consume a 5-minute single-use temporary key for setup or password reset" } })),
+        ("/api/v1/auth/telegram-miniapp", json!({ "post": { "summary": "Authenticate admin via Telegram Mini App WebAppData HMAC-SHA256 initData" } })),
+        ("/api/v1/system/telegram-miniapp", json!({ "get": { "summary": "Get Telegram Mini App authentication settings" }, "put": { "summary": "Update Telegram Mini App authentication settings" } })),
         ("/api/v1/nodes/{id}/commands", json!({ "get": { "summary": "List remote node command history" }, "post": { "summary": "Queue remote command for edge node agent" } })),
         ("/api/v1/nodes/order", json!({ "put": { "summary": "Update node display sort order" } })),
         ("/api/v1/cores/order", json!({ "put": { "summary": "Update core display sort order" } })),

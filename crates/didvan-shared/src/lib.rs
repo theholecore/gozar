@@ -914,6 +914,32 @@ pub struct ConsumeTempKeyRequest {
     pub new_password: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct TelegramMiniAppSettings {
+    pub enabled: bool,
+    pub bot_username: String,
+    pub has_bot_token: bool,
+    pub max_auth_age_secs: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct UpdateTelegramMiniAppSettingsRequest {
+    pub enabled: bool,
+    pub bot_username: String,
+    pub bot_token: Option<String>,
+    pub max_auth_age_secs: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TelegramMiniAppLoginRequest {
+    pub init_data: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct FirewallApplyResponse {

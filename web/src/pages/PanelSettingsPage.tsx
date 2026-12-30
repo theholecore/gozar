@@ -1,4 +1,5 @@
 import { CleanupSettingsCard } from "@/components/analytics-panels";
+import { TelegramMiniAppSettingsCard } from "@/components/telegram-miniapp-card";
 import { useI18n } from "@/lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Dices, Globe, Lock, RefreshCw, Save, ShieldCheck } from "lucide-react";
@@ -372,6 +373,10 @@ export function PanelSettingsPage() {
 
       <motion.div variants={STAGGER_ITEM}>
         <CleanupSettingsCard />
+      </motion.div>
+
+      <motion.div variants={STAGGER_ITEM}>
+        <TelegramMiniAppSettingsCard />
       </motion.div>
     </motion.div>
   );

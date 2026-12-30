@@ -191,6 +191,20 @@
 
 ---
 
+## وضعیت تکمیل در نسخه `v0.5.0`
+
+| حوزه | وضعیت در `v0.5.0` | اقلام پیاده‌سازی‌شده و تست‌شده | اقلام موکول‌شده به موج‌های بعدی (وابسته به بیرون مخزن) |
+| :--- | :---: | :--- | :--- |
+| **G1** | تکمیل | وبهوک HMAC-SHA256، صف پایدار با Retry، پروکسی HTTP/SOCKS، تاپیک تلگرام، هشدار آستانه درصد/روز و رویدادهای ادمین | — |
+| **G2** | تکمیل (بخش کنترل‌پلین) | `stats/users/counts`، `admins/{id}/usage` + ریست، `users/{id}/online-ips`، `nodes/realtime-stats`، `nodes/{id}/stats`، `nodes/usage`، `public/sub/{token}/usage`، `CleanupSettings` و Rollup پلکانی، `workers-health` | `G2.2` (آمار per-outbound)، `G2.5` (تأخیر per-outbound) و `/wireguard/subnets` — وابسته به ارتقای هسته `Zurvan` (موج ۳) |
+| **G3** | تکمیل | قوانین UA (`SubRule` + `block`)، فرمت‌های `outline`/`wireguard`/`clash_meta`، `manual_sub_request`، برندینگ اختصاصی ادمین، متغیر `{JALALI_EXPIRE_DATE}` و متغیر سفارشی، کاتالوگ اپ‌های سازگار با HWID، قالب کامل کلاینت، ریست دستگاه‌های HWID | — |
+| **G4 / G5** | تکمیل | `didvan` CLI (`tui`, `completion`, `edit-env`, `generate-temp-key`, `backup-service`, `restore --check|--fresh`)، `didvan-node` CLI، `packaging/iran-sanction/` (`mirror.sh` و `build-standalone.sh`)، بکاپ تلگرامی split <48MB با پروکسی | `G5.3` (دامپ چندموتوره PostgreSQL/MySQL) — وابسته به موج ۴ |
+| **G6** | تکمیل | احراز هویت Telegram Mini App (`WebAppData` HMAC-SHA256 + `POST /api/v1/auth/telegram-miniapp`) و سرویس همراه مستقل `companion/didvan-bot/` | — |
+| **G7** | تکمیل | `RolePolicy` (`RoleLimits`/`RoleFeatures`/`RoleAccess`/`RoleHwidSettings`)، عملیات گروهی از قالب و حذف منقضی‌ها، عملیات کاربران ادمین، `on_hold_timeout_action`، ریست `yearly`/`rolling`، کلید API با سقف درخواست/ارث‌بری/چرخش، مدیریت Passkey ادمین‌ها | — |
+| **G8** | تکمیل (`G8.3`, `G8.5`) | صف دستورات ریموت نود، ترتیب‌دهی نود/هسته، سیاست سلامت نود، SDK رسمی پایتون `sdk/python/didvan_sdk/` | `G8.4` (حسابداری چندپروتکلی Managed روی هسته `Zurvan` — موج ۳)؛ `G8.1` (PostgreSQL/TimescaleDB و MySQL) و `G8.2` (معماری HA/NATS) — موج ۴ |
+
+---
+
 ## معیارهای پذیرش و تست (Verification Gate)
 
 برای بستن هر ردیف از این سند، وجود صرف UI یا Route کافی نیست؛ شواهد زیر الزامی‌اند:

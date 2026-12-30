@@ -3789,3 +3789,96 @@ async fn g4_g5_temp_key_node_commands_ordering_and_backup_chunks_flow()
 
     Ok(())
 }
+
+#[tokio::test]
+async fn g6_telegram_miniapp_hmac_login_flow() -> Result<(), Box<dyn std::error::Error>> {
+    use hmac::{Hmac, Mac};
+    use serde_json::json;
+    use sha2::Sha256;
+    type HmacSha256 = Hmac<Sha256>;
+
+    let (app, _state) = test_app_with_state().await;
+    let (cookie, login) = admin_session(&app).await?;
+    let csrf = login.csrf_token.as_str();
+    let bot_token = "999999:TEST_MINIAPP_BOT_TOKEN";
+
+    let saved = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "system/telegram-miniapp",
+        json!({
+            "enabled": true,
+            "bot_username": "@didvan_admin_bot",
+            "bot_token": bot_token,
+            "max_auth_age_secs": 3600
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(saved["enabled"], true);
+    assert_eq!(saved["bot_username"], "didvan_admin_bot");
+    assert_eq!(saved["has_bot_token"], true);
+
+    let bind = app
+        .clone()
+        .oneshot(
+            Request::put(format!("/api/v1/admins/{}/telegram", login.admin.id))
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"telegram_id":777123456}"#))?,
+        )
+        .await?;
+    assert_eq!(bind.status(), StatusCode::NO_CONTENT);
+
+    let auth_date = chrono::Utc::now().timestamp();
+    let user_json = r#"{"id":777123456,"first_name":"Admin"}"#;
+    let data_check = format!("auth_date={auth_date}\nuser={user_json}");
+    let mut s_mac = HmacSha256::new_from_slice(b"WebAppData")?;
+    s_mac.update(bot_token.as_bytes());
+    let sk = s_mac.finalize().into_bytes();
+    let mut d_mac = HmacSha256::new_from_slice(&sk)?;
+    d_mac.update(data_check.as_bytes());
+    let hash_hex = d_mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .fold(String::new(), |mut acc, b| {
+            use std::fmt::Write;
+            let _ = write!(acc, "{b:02x}");
+            acc
+        });
+    let mut u = reqwest::Url::parse("http://localhost/")?;
+    u.query_pairs_mut()
+        .append_pair("auth_date", &auth_date.to_string())
+        .append_pair("user", user_json)
+        .append_pair("hash", &hash_hex);
+    let init_data = u.query().unwrap_or_default().to_owned();
+
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/telegram-miniapp")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "init_data": init_data }).to_string()))?,
+        )
+        .await?;
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    assert!(login_resp.headers().get(header::SET_COOKIE).is_some());
+
+    let bad_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/telegram-miniapp")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "init_data": "auth_date=1&user={}&hash=deadbeef" }).to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(bad_resp.status(), StatusCode::UNAUTHORIZED);
+
+    Ok(())
+}

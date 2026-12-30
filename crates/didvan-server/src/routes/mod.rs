@@ -18,6 +18,7 @@ pub mod smart_routing;
 pub mod sub_parity;
 pub mod subscriptions;
 pub mod system;
+pub mod telegram_miniapp;
 mod templates;
 mod tunnel_enroll;
 pub mod tunnels;
@@ -39,6 +40,10 @@ pub fn api_router() -> Router<AppState> {
         .route("/auth/temp-key", post(ops_parity::consume_temp_key))
         .route("/auth/login", post(auth::login))
         .route("/auth/api-key", post(auth::login_with_api_key))
+        .route(
+            "/auth/telegram-miniapp",
+            post(telegram_miniapp::login_with_telegram_miniapp),
+        )
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
         .route("/auth/permissions", get(auth::my_permissions))
@@ -401,6 +406,11 @@ pub fn api_router() -> Router<AppState> {
         .route(
             "/system/node-health-settings",
             get(ops_parity::get_node_health_settings).put(ops_parity::save_node_health_settings),
+        )
+        .route(
+            "/system/telegram-miniapp",
+            get(telegram_miniapp::get_telegram_miniapp_settings)
+                .put(telegram_miniapp::update_telegram_miniapp_settings),
         )
         .route("/system/tls/issue", post(system::issue_tls_cert))
         .route("/system/restart", post(system::restart_panel))
