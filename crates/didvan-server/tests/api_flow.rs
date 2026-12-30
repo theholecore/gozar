@@ -2565,3 +2565,265 @@ async fn installer_download_is_scoped_and_pinned() -> Result<(), Box<dyn std::er
     assert_eq!(received.as_ref(), payload);
     Ok(())
 }
+
+#[tokio::test]
+async fn g2_analytics_online_ips_admin_usage_and_cleanup_flow()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (app, state) = test_app_with_state().await;
+    let (cookie, login) = admin_session(&app).await?;
+    let csrf = login.csrf_token;
+    let local_id = state.db.ensure_local_node().await?;
+
+    let reseller_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/admins")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"username":"reseller_g2","password":"ResellerPassword123!","role":"reseller"}"#,
+                ))?,
+        )
+        .await?;
+    assert_eq!(reseller_resp.status(), StatusCode::CREATED);
+    let reseller_body = axum::body::to_bytes(reseller_resp.into_body(), 1_048_576).await?;
+    let reseller: didvan_shared::AdminView = serde_json::from_slice(&reseller_body)?;
+
+    let user = state
+        .db
+        .create_user(
+            "g2_user",
+            None,
+            "active",
+            0,
+            None,
+            None,
+            0,
+            "g2-sub-token",
+            "none",
+            Some(reseller.id),
+        )
+        .await?;
+
+    let snap = didvan_shared::TrafficSnapshot {
+        runtime_id: uuid::Uuid::new_v4(),
+        durable: false,
+        applied_lease: None,
+        raw_users: None,
+        users: vec![didvan_shared::AgentTrafficDelta {
+            name: "g2_user".into(),
+            bytes_up: 4096,
+            bytes_down: 8192,
+            unsettled: 0,
+        }],
+        inbounds: vec![],
+    };
+    state.db.apply_snapshot(None, &snap).await?;
+
+    let now = chrono::Utc::now().timestamp();
+    state
+        .db
+        .record_user_count_sample(now - 300, "all", 5, 1, 2)
+        .await?;
+    state
+        .db
+        .record_node_resource_sample(local_id, now - 300, 32.5, 512_000_000, 2_048_000_000, 1200, 2400, 7)
+        .await?;
+    state.update_node_online_ips(
+        "local",
+        std::collections::BTreeMap::from([(
+            "g2_user".to_owned(),
+            vec!["198.51.100.10".to_owned(), "203.0.113.5".to_owned()],
+        )]),
+    );
+
+    let stats_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/system/users-stats")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(stats_resp.status(), StatusCode::OK);
+    let stats_bytes = axum::body::to_bytes(stats_resp.into_body(), 1_048_576).await?;
+    let users_stats: didvan_shared::SystemUsersStatsResponse = serde_json::from_slice(&stats_bytes)?;
+    assert_eq!(users_stats.total_users, 1);
+    assert_eq!(users_stats.active_users, 1);
+
+    let workers_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/system/workers-health")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(workers_resp.status(), StatusCode::OK);
+    let workers_bytes = axum::body::to_bytes(workers_resp.into_body(), 1_048_576).await?;
+    let workers: didvan_shared::WorkersHealthResponse = serde_json::from_slice(&workers_bytes)?;
+    assert_eq!(workers.workers.len(), 3);
+
+    let counts_bad = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/stats/users/counts?metric=online&period=minute&start={}&end={}",
+                now - 400_000,
+                now
+            ))
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(counts_bad.status(), StatusCode::BAD_REQUEST);
+
+    let counts_ok = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/stats/users/counts?metric=online&period=hour&start={}&end={}",
+                now - 7200,
+                now + 60
+            ))
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(counts_ok.status(), StatusCode::OK);
+    let counts_bytes = axum::body::to_bytes(counts_ok.into_body(), 1_048_576).await?;
+    let counts: didvan_shared::UserCountSeriesResponse = serde_json::from_slice(&counts_bytes)?;
+    assert_eq!(counts.count_during_period, 5);
+
+    let ips_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/users/{}/online-ips", user.id))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(ips_resp.status(), StatusCode::OK);
+    let ips_bytes = axum::body::to_bytes(ips_resp.into_body(), 1_048_576).await?;
+    let ips: didvan_shared::UserOnlineIpsResponse = serde_json::from_slice(&ips_bytes)?;
+    assert_eq!(ips.total_ips, 2);
+    assert_eq!(ips.nodes.len(), 1);
+
+    let admin_usage_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/admins/{}/usage?period=hour", reseller.id))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(admin_usage_resp.status(), StatusCode::OK);
+    let admin_usage_bytes = axum::body::to_bytes(admin_usage_resp.into_body(), 1_048_576).await?;
+    let admin_usage: didvan_shared::AdminUsageResponse = serde_json::from_slice(&admin_usage_bytes)?;
+    assert_eq!(admin_usage.used_traffic_bytes, 12_288);
+    assert_eq!(admin_usage.lifetime_used_traffic_bytes, 12_288);
+
+    let reset_resp = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/v1/admins/{}/reset-usage", reseller.id))
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(reset_resp.status(), StatusCode::OK);
+    let reset_bytes = axum::body::to_bytes(reset_resp.into_body(), 1_048_576).await?;
+    let reset_admin: didvan_shared::AdminView = serde_json::from_slice(&reset_bytes)?;
+    assert_eq!(reset_admin.used_traffic_bytes, 0);
+    assert_eq!(reset_admin.lifetime_used_traffic_bytes, 12_288);
+
+    let rt_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/nodes/realtime-stats")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(rt_resp.status(), StatusCode::OK);
+
+    let node_stats_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/nodes/{}/stats?period=hour&start={}&end={}",
+                local_id,
+                now - 7200,
+                now + 60
+            ))
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(node_stats_resp.status(), StatusCode::OK);
+    let node_stats_bytes = axum::body::to_bytes(node_stats_resp.into_body(), 1_048_576).await?;
+    let node_stats: didvan_shared::NodeResourceStatsResponse =
+        serde_json::from_slice(&node_stats_bytes)?;
+    assert_eq!(node_stats.points.len(), 1);
+
+    let node_usage_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/nodes/usage?node_id={local_id}&period=hour"))
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(node_usage_resp.status(), StatusCode::OK);
+
+    let pub_usage_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/public/sub/g2-sub-token/usage?range=24h").body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(pub_usage_resp.status(), StatusCode::OK);
+
+    let bad_cleanup_resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/system/cleanup-settings")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"expired_users_retention_days":null,"include_limited_users":false,"usage_history_retention_days":90,"node_stats_retention_days":30,"usage_rollup_hourly_after_days":30,"usage_rollup_half_day_after_days":10,"usage_rollup_daily_after_days":90,"reset_usage_clean_chart_data":false,"record_node_stats":true}"#,
+                ))?,
+        )
+        .await?;
+    assert_eq!(bad_cleanup_resp.status(), StatusCode::BAD_REQUEST);
+
+    let ok_cleanup_resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/system/cleanup-settings")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"expired_users_retention_days":60,"include_limited_users":true,"usage_history_retention_days":90,"node_stats_retention_days":30,"usage_rollup_hourly_after_days":7,"usage_rollup_half_day_after_days":30,"usage_rollup_daily_after_days":90,"reset_usage_clean_chart_data":true,"record_node_stats":true}"#,
+                ))?,
+        )
+        .await?;
+    assert_eq!(ok_cleanup_resp.status(), StatusCode::OK);
+
+    let run_cleanup_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/system/cleanup/run")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(run_cleanup_resp.status(), StatusCode::OK);
+
+    Ok(())
+}

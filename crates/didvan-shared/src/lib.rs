@@ -56,6 +56,10 @@ pub struct AdminView {
     pub is_active: bool,
     pub last_login_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub used_traffic_bytes: i64,
+    #[serde(default)]
+    pub lifetime_used_traffic_bytes: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -984,6 +988,18 @@ pub struct AgentHeartbeatRequest {
     pub memory_used_bytes: u64,
     #[serde(default)]
     pub online_users: std::collections::BTreeMap<String, usize>,
+    #[serde(default)]
+    pub mem_total_bytes: u64,
+    #[serde(default)]
+    pub cpu_cores: u32,
+    #[serde(default)]
+    pub rx_bps: u64,
+    #[serde(default)]
+    pub tx_bps: u64,
+    #[serde(default)]
+    pub uptime_secs: u64,
+    #[serde(default)]
+    pub online_user_ips: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1301,4 +1317,176 @@ impl std::fmt::Debug for AgentSyncResponse {
             .field("until", &self.until)
             .finish_non_exhaustive()
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserCountPoint {
+    pub bucket_ts: String,
+    pub count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserCountSeriesResponse {
+    pub metric: String,
+    pub period: String,
+    pub start: String,
+    pub end: String,
+    pub count_during_period: i64,
+    pub series: std::collections::BTreeMap<String, Vec<UserCountPoint>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AdminUsageResponse {
+    pub admin_id: Uuid,
+    pub username: String,
+    pub used_traffic_bytes: i64,
+    pub lifetime_used_traffic_bytes: i64,
+    pub period: String,
+    pub start: String,
+    pub end: String,
+    pub points: Vec<TrafficRollupPoint>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserOnlineIpEntry {
+    pub node_id: String,
+    pub node_name: String,
+    pub ips: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UserOnlineIpsResponse {
+    pub user_id: Uuid,
+    pub username: String,
+    pub total_ips: usize,
+    pub nodes: Vec<UserOnlineIpEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NodeRealtimeStats {
+    pub node_id: Uuid,
+    pub node_name: String,
+    pub status: String,
+    pub is_local: bool,
+    pub cpu_cores: u32,
+    pub cpu_percent: f32,
+    pub mem_used_bytes: u64,
+    pub mem_total_bytes: u64,
+    pub rx_bps: u64,
+    pub tx_bps: u64,
+    pub active_connections: usize,
+    pub online_users: usize,
+    pub uptime_secs: u64,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NodeResourcePoint {
+    pub bucket_ts: String,
+    pub cpu_percent: f64,
+    pub mem_usage_percent: f64,
+    pub mem_used_bytes: i64,
+    pub mem_total_bytes: i64,
+    pub rx_bps: f64,
+    pub tx_bps: f64,
+    pub active_connections: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NodeResourceStatsResponse {
+    pub node_id: Uuid,
+    pub period: String,
+    pub start: String,
+    pub end: String,
+    pub points: Vec<NodeResourcePoint>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NodeUsageSeriesResponse {
+    pub period: String,
+    pub start: String,
+    pub end: String,
+    pub series: std::collections::BTreeMap<String, Vec<TrafficRollupPoint>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SystemUsersStatsResponse {
+    pub total_users: i64,
+    pub online_users: usize,
+    pub active_users: i64,
+    pub on_hold_users: i64,
+    pub disabled_users: i64,
+    pub expired_users: i64,
+    pub limited_users: i64,
+    pub total_up_bytes: u64,
+    pub total_down_bytes: u64,
+    pub active_connections: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkerHealthEntry {
+    pub name: String,
+    pub status: String,
+    pub last_tick_at: Option<DateTime<Utc>>,
+    pub last_duration_ms: Option<u64>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkersHealthResponse {
+    pub workers: Vec<WorkerHealthEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct CleanupSettings {
+    pub expired_users_retention_days: Option<u32>,
+    pub include_limited_users: bool,
+    pub usage_history_retention_days: Option<u32>,
+    pub node_stats_retention_days: Option<u32>,
+    pub usage_rollup_hourly_after_days: Option<u32>,
+    pub usage_rollup_half_day_after_days: Option<u32>,
+    pub usage_rollup_daily_after_days: Option<u32>,
+    pub reset_usage_clean_chart_data: bool,
+    pub record_node_stats: bool,
+}
+
+impl Default for CleanupSettings {
+    fn default() -> Self {
+        Self {
+            expired_users_retention_days: None,
+            include_limited_users: false,
+            usage_history_retention_days: Some(35),
+            node_stats_retention_days: Some(30),
+            usage_rollup_hourly_after_days: Some(7),
+            usage_rollup_half_day_after_days: Some(14),
+            usage_rollup_daily_after_days: Some(30),
+            reset_usage_clean_chart_data: false,
+            record_node_stats: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CleanupRunReport {
+    pub deleted_users: u64,
+    pub deleted_user_history_rows: u64,
+    pub deleted_rollup_rows: u64,
+    pub deleted_node_stats_rows: u64,
+    pub deleted_user_count_rows: u64,
+    pub rolled_up_rows: u64,
 }

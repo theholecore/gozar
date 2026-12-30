@@ -1,3 +1,4 @@
+pub mod analytics;
 pub mod auth;
 mod controls;
 mod cores;
@@ -75,6 +76,8 @@ pub fn api_router() -> Router<AppState> {
         )
         .route("/admins", get(auth::list_admins).post(auth::create_admin))
         .route("/admins/{id}", delete(auth::delete_admin))
+        .route("/admins/{id}/usage", get(analytics::admin_usage))
+        .route("/admins/{id}/reset-usage", post(analytics::reset_admin_usage))
         .route("/audit-logs", get(auth::list_audit_logs))
         .route("/zurvan/status", get(zurvan::status))
         .route("/zurvan/start", post(zurvan::start_core))
@@ -179,7 +182,9 @@ pub fn api_router() -> Router<AppState> {
         .route("/users/{id}", put(ops::update_user))
         .route("/users/{id}/bindings", get(ops::user_inbound_bindings))
         .route("/users/{id}/traffic", get(ops::user_traffic_history))
+        .route("/users/{id}/online-ips", get(analytics::user_online_ips))
         .route("/users/bulk", post(ops::bulk_user_action))
+        .route("/stats/users/counts", get(analytics::user_count_series))
         .route(
             "/routing/smart-iran",
             get(smart_routing::get_smart_iran_routing)
@@ -232,6 +237,9 @@ pub fn api_router() -> Router<AppState> {
         .route("/cores", get(cores::list).put(cores::save))
         .route("/cores/{id}", delete(cores::remove))
         .route("/nodes", get(ops::list_nodes).post(ops::create_node))
+        .route("/nodes/realtime-stats", get(analytics::nodes_realtime_stats))
+        .route("/nodes/usage", get(analytics::nodes_usage_series))
+        .route("/nodes/{id}/stats", get(analytics::node_resource_stats))
         .route("/nodes/controls", get(controls::list).put(controls::edit))
         .route("/nodes/probe", post(controls::probe_all_nodes))
         .route("/nodes/{id}/probe", post(controls::probe_node))
@@ -299,6 +307,13 @@ pub fn api_router() -> Router<AppState> {
             "/system/settings",
             get(system::get_panel_settings).put(system::update_panel_settings),
         )
+        .route("/system/users-stats", get(analytics::system_users_stats))
+        .route("/system/workers-health", get(analytics::workers_health))
+        .route(
+            "/system/cleanup-settings",
+            get(analytics::get_cleanup_settings).put(analytics::update_cleanup_settings),
+        )
+        .route("/system/cleanup/run", post(analytics::run_cleanup_now))
         .route("/system/tls/issue", post(system::issue_tls_cert))
         .route("/system/restart", post(system::restart_panel))
         .route(

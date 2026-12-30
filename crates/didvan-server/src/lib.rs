@@ -43,6 +43,7 @@ async fn ip_allowlist_middleware(
     next.run(request).await
 }
 
+#[allow(clippy::too_many_lines)]
 pub fn build_router(state: AppState) -> Router {
     let api = routes::api_router();
     let prefix = state.panel_path.trim_end_matches('/').to_owned();
@@ -102,6 +103,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/public/sub/{token}",
             get(routes::subscriptions::public_portal_data),
         )
+        .route(
+            "/api/v1/public/sub/{token}/usage",
+            get(routes::analytics::public_sub_usage),
+        )
         .route("/assets/{*path}", get(assets::serve_public_asset))
         .route("/logo.svg", get(assets::serve_public_asset))
         .route("/logo.png", get(assets::serve_public_asset))
@@ -124,10 +129,15 @@ pub fn build_router(state: AppState) -> Router {
         );
     }
     if !prefix.is_empty() && prefix != "/" {
-        root_router = root_router.route(
-            &format!("{prefix}/api/v1/public/sub/{{token}}"),
-            get(routes::subscriptions::public_portal_data),
-        );
+        root_router = root_router
+            .route(
+                &format!("{prefix}/api/v1/public/sub/{{token}}"),
+                get(routes::subscriptions::public_portal_data),
+            )
+            .route(
+                &format!("{prefix}/api/v1/public/sub/{{token}}/usage"),
+                get(routes::analytics::public_sub_usage),
+            );
     }
 
     root_router

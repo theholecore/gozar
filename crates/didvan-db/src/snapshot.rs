@@ -40,6 +40,7 @@ async fn record_user_history(
     user_id: uuid::Uuid,
     up: u64,
     down: u64,
+    retention_hours: Option<i64>,
 ) -> Result<(), DbError> {
     if up == 0 && down == 0 {
         return Ok(());
@@ -47,22 +48,26 @@ async fn record_user_history(
     let bucket_hour = chrono::Utc::now().timestamp().div_euclid(3600);
     let up_i = i64::try_from(up).unwrap_or(i64::MAX);
     let down_i = i64::try_from(down).unwrap_or(i64::MAX);
+    let uid = user_id.to_string();
     sqlx::query(
         "INSERT INTO user_traffic_history (user_id, bucket_hour, bytes_up, bytes_down) \
          VALUES (?1, ?2, ?3, ?4) \
          ON CONFLICT(user_id, bucket_hour) DO UPDATE SET \
          bytes_up = bytes_up + excluded.bytes_up, bytes_down = bytes_down + excluded.bytes_down",
     )
-    .bind(user_id.to_string())
+    .bind(&uid)
     .bind(bucket_hour)
     .bind(up_i)
     .bind(down_i)
     .execute(&mut *conn)
     .await?;
-    sqlx::query("DELETE FROM user_traffic_history WHERE bucket_hour < ?1")
-        .bind(bucket_hour - 840)
-        .execute(&mut *conn)
-        .await?;
+    if let Some(hours) = retention_hours {
+        sqlx::query("DELETE FROM user_traffic_history WHERE user_id = ?1 AND bucket_hour < ?2")
+            .bind(&uid)
+            .bind(bucket_hour.saturating_sub(hours))
+            .execute(&mut *conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -76,12 +81,19 @@ impl Database {
         Ok(disabled)
     }
 
+    #[allow(clippy::too_many_lines)]
     pub async fn apply_snapshot_detailed(
         &self,
         node: Option<&str>,
         snapshot: &TrafficSnapshot,
     ) -> Result<(Vec<String>, Vec<String>), DbError> {
         let runtime = snapshot.runtime_id.to_string();
+        let retention_hours = self
+            .load_cleanup_settings()
+            .await
+            .unwrap_or_default()
+            .usage_history_retention_days
+            .map(|days| i64::from(days).saturating_mul(24));
         let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
         let mut disabled = Vec::new();
         let mut newly_limited = Vec::new();
@@ -129,7 +141,7 @@ impl Database {
             )
             .await?
             {
-                record_user_history(&mut tx, id, up, down).await?;
+                record_user_history(&mut tx, id, up, down, retention_hours).await?;
                 if status == "active" && limit > 0 && used >= limit {
                     sqlx::query("UPDATE users SET status='limited' WHERE id=?")
                         .bind(id.to_string())
@@ -157,17 +169,45 @@ impl Database {
             }
         }
         if total != (0, 0) {
+            let up_i = i64::try_from(total.0).map_err(|_| DbError::InvalidData("upload overflow".into()))?;
+            let down_i = i64::try_from(total.1).map_err(|_| DbError::InvalidData("download overflow".into()))?;
             let result = sqlx::query(
                 "UPDATE nodes SET traffic_base=CASE WHEN reset_monthly=1 AND cap_month<>strftime('%Y-%m','now') THEN traffic_up_bytes+traffic_down_bytes ELSE traffic_base END,
                  cap_month=strftime('%Y-%m','now'), traffic_up_bytes=traffic_up_bytes+?1, traffic_down_bytes=traffic_down_bytes+?2
                  WHERE (?3 IS NULL AND is_local=1) OR (name=?3 AND is_local=0)",
             )
-            .bind(i64::try_from(total.0).map_err(|_| DbError::InvalidData("upload overflow".into()))?)
-            .bind(i64::try_from(total.1).map_err(|_| DbError::InvalidData("download overflow".into()))?)
+            .bind(up_i)
+            .bind(down_i)
             .bind(node)
             .execute(&mut *tx).await?;
             if result.rows_affected() != 1 {
                 return Err(DbError::NotFound);
+            }
+            if let Some(node_id_str) = sqlx::query_scalar::<_, String>(
+                "SELECT id FROM nodes WHERE (?1 IS NULL AND is_local=1) OR (name=?1 AND is_local=0) LIMIT 1",
+            )
+            .bind(node)
+            .fetch_optional(&mut *tx)
+            .await?
+            {
+                let now = chrono::Utc::now();
+                let hour_bucket = now.format("%Y-%m-%dT%H:00:00Z").to_string();
+                let day_bucket = now.format("%Y-%m-%d").to_string();
+                for (res_name, bucket) in [("hourly", &hour_bucket), ("daily", &day_bucket)] {
+                    sqlx::query(
+                        "INSERT INTO traffic_rollups (entity_type, entity_id, bucket_ts, resolution, bytes_up, bytes_down) \
+                         VALUES ('node', ?1, ?2, ?3, ?4, ?5) \
+                         ON CONFLICT(entity_type, entity_id, bucket_ts, resolution) DO UPDATE \
+                         SET bytes_up = bytes_up + excluded.bytes_up, bytes_down = bytes_down + excluded.bytes_down",
+                    )
+                    .bind(&node_id_str)
+                    .bind(bucket)
+                    .bind(res_name)
+                    .bind(up_i)
+                    .bind(down_i)
+                    .execute(&mut *tx)
+                    .await?;
+                }
             }
         }
         sqlx::query("UPDATE nodes SET last_snapshot_at=unixepoch() WHERE (?1 IS NULL AND is_local=1) OR (name=?1 AND is_local=0)")

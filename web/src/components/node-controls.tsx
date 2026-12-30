@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { apiFetch, type NodeRecord } from "@/lib/api";
 import { EASE_OUT } from "@/lib/motion";
 import { formatBytes } from "@/lib/utils";
+import { NodeAnalyticsSection } from "./analytics-panels";
 import { ConfirmAction } from "./confirm-action";
 import { Sparkline } from "./sparkline";
 import { Badge, Button, InlineAlert, Input } from "./ui/primitives";
@@ -428,6 +429,8 @@ export function NodeControls({
                     </div>
                   )}
                 </div>
+
+                <NodeAnalyticsSection node={node} fa={fa} />
               </div>
             )}
 

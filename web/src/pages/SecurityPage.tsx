@@ -1,8 +1,9 @@
+import { AdminUsageDrawer } from "@/components/analytics-panels";
 import {OperatorAccess} from "@/components/management";
 import { useI18n } from "@/lib/i18n";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useQuery } from "@tanstack/react-query";
-import { Fingerprint, ShieldAlert, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { BarChart3, Fingerprint, ShieldAlert, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import { Badge, Button, Card, InlineAlert, Input } from "@/components/ui/primiti
 import { AppSelect } from "@/components/ui/select";
 import { api, type AdminRole, type AdminView, type TotpEnrollResponse } from "@/lib/api";
 import { STAGGER_CONTAINER, STAGGER_ITEM } from "@/lib/motion";
+import { formatBytes } from "@/lib/utils";
 
 export function SecurityPage({
   currentAdmin,
@@ -45,6 +47,7 @@ export function SecurityPage({
   const [totpDrawerOpen, setTotpDrawerOpen] = useState(false);
   const [totpEnrollment, setTotpEnrollment] = useState<TotpEnrollResponse | null>(null);
   const [verifyCode, setVerifyCode] = useState("");
+  const [usageAdmin, setUsageAdmin] = useState<AdminView | null>(null);
   const [adminRowsRef] = useAutoAnimate();
 
   const handleCreateAdmin = async (e: FormEvent) => {
@@ -204,7 +207,12 @@ export function SecurityPage({
         <p className="text-xs text-[#6E6E6E]">
           {t("security.subtitle")}
         </p>
-      </motion.div>
+        <AdminUsageDrawer
+        admin={usageAdmin}
+        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+        onClose={() => setUsageAdmin(null)}
+      />
+    </motion.div>
 
       <InlineAlert message={formError} onDismiss={() => setFormError(null)} />
 
@@ -272,7 +280,12 @@ export function SecurityPage({
             </form>
           </Card>
         )}
-      </motion.div>
+        <AdminUsageDrawer
+        admin={usageAdmin}
+        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+        onClose={() => setUsageAdmin(null)}
+      />
+    </motion.div>
 
       <motion.div variants={STAGGER_ITEM}>
         <Card className="p-5 space-y-3">
@@ -285,6 +298,7 @@ export function SecurityPage({
                   <th className="py-2 text-start font-medium">{t("Username")}</th>
                   <th className="py-2 text-start font-medium">{t("Role")}</th>
                   <th className="py-2 text-start font-medium">2FA</th>
+                  <th className="py-2 text-start font-medium">{fa ? "مصرف جاری / کل" : "Usage / Lifetime"}</th>
                   <th className="py-2 text-start font-medium">{t("Last login")}</th>
                   <th className="py-2 text-end font-medium">{t("Actions")}</th>
                 </tr>
@@ -299,20 +313,34 @@ export function SecurityPage({
                         {adm.totp_enabled ? "TOTP" : "Off"}
                       </Badge>
                     </td>
+                    <td className="py-2.5 font-mono text-[#FDFDFD]/80 tabular-nums" dir="ltr">
+                      <span className="text-[#007BB5]">{formatBytes(adm.used_traffic_bytes ?? 0)}</span>
+                      <span className="text-[#6E6E6E]"> / {formatBytes(adm.lifetime_used_traffic_bytes ?? 0)}</span>
+                    </td>
                     <td className="py-2.5 font-mono text-[#6E6E6E]">
                       {adm.last_login_at ? new Date(adm.last_login_at).toLocaleString() : "Never"}
                     </td>
                     <td className="py-2.5 text-end">
-                      {currentAdmin.role === "super_admin" && adm.id !== currentAdmin.id && (
+                      <div className="inline-flex items-center gap-1">
                         <Button
                           size="icon"
                           variant="ghost"
-                          onClick={() => handleDeleteAdmin(adm.id)}
-                          title={t("Delete admin")}
+                          onClick={() => setUsageAdmin(adm)}
+                          title={fa ? "آمار مصرف ادمین" : "Admin usage analytics"}
                         >
-                          <Trash2 className="h-3.5 w-3.5 text-[#F08700]" strokeWidth={1.75} />
+                          <BarChart3 className="h-3.5 w-3.5 text-[#007BB5]" strokeWidth={1.75} />
                         </Button>
-                      )}
+                        {currentAdmin.role === "super_admin" && adm.id !== currentAdmin.id && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => handleDeleteAdmin(adm.id)}
+                            title={t("Delete admin")}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-[#F08700]" strokeWidth={1.75} />
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -320,7 +348,12 @@ export function SecurityPage({
             </table>
           </div>
         </Card>
-      </motion.div>
+        <AdminUsageDrawer
+        admin={usageAdmin}
+        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+        onClose={() => setUsageAdmin(null)}
+      />
+    </motion.div>
 
       <motion.div variants={STAGGER_ITEM}>
         <Card className="p-5 space-y-3">
@@ -377,7 +410,12 @@ export function SecurityPage({
             </div>
           )}
         </Card>
-      </motion.div>
+        <AdminUsageDrawer
+        admin={usageAdmin}
+        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+        onClose={() => setUsageAdmin(null)}
+      />
+    </motion.div>
 
       <motion.div variants={STAGGER_ITEM}>
         <Card className="p-5 space-y-3">
@@ -407,7 +445,12 @@ export function SecurityPage({
             </table>
           </div>
         </Card>
-      </motion.div>
+        <AdminUsageDrawer
+        admin={usageAdmin}
+        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+        onClose={() => setUsageAdmin(null)}
+      />
+    </motion.div>
 
       <Drawer.Root open={totpDrawerOpen} onOpenChange={setTotpDrawerOpen} direction="right">
         <Drawer.Portal>
@@ -441,6 +484,11 @@ export function SecurityPage({
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
+      <AdminUsageDrawer
+        admin={usageAdmin}
+        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+        onClose={() => setUsageAdmin(null)}
+      />
     </motion.div>
   );
 }

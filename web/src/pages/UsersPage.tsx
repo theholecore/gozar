@@ -2,6 +2,7 @@ import { ManageClients } from "@/components/management";
 import { ConfirmAction } from "@/components/confirm-action";
 import { ClientTargets, useFleet } from "@/components/fleet";
 import { SubscriptionActivity } from "@/components/subscription-activity";
+import { UserOnlineIpsSection } from "@/components/analytics-panels";
 import { TrafficRollupChart } from "@/components/traffic-rollup-chart";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -1838,6 +1839,7 @@ export function UsersPage() {
                       granularity={trafficRange === "24h" ? "hour" : "day"}
                     />
                   )}
+                  <UserOnlineIpsSection userId={infoClient.id} fa={fleet.fa} />
                 </div>
               )}
             </motion.div>

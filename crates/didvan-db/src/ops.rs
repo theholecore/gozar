@@ -917,8 +917,13 @@ impl Database {
     }
 
     pub async fn reset_user_traffic(&self, id: Uuid) -> Result<bool, DbError> {
+        let cleanup = self.load_cleanup_settings().await.unwrap_or_default();
         let mut tx = self.pool().begin_with("BEGIN IMMEDIATE").await?;
         let now = Utc::now();
+        let username: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE id = ?1")
+            .bind(id.to_string())
+            .fetch_optional(&mut *tx)
+            .await?;
         let res = sqlx::query(
             "UPDATE users SET traffic_used_bytes = 0, raw_used=0, status = CASE WHEN status = 'limited' THEN 'active' ELSE status END, updated_at = ?1 WHERE id = ?2",
         )
@@ -931,10 +936,25 @@ impl Database {
             .bind(id.to_string())
             .execute(&mut *tx)
             .await?;
+        if cleanup.reset_usage_clean_chart_data {
+            sqlx::query("DELETE FROM user_traffic_history WHERE user_id = ?1")
+                .bind(id.to_string())
+                .execute(&mut *tx)
+                .await?;
+            if let Some(name) = username {
+                sqlx::query(
+                    "DELETE FROM traffic_rollups WHERE entity_type = 'user' AND entity_id = ?1",
+                )
+                .bind(name)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
         tx.commit().await?;
         Ok(res.rows_affected() > 0)
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(crate) async fn record_user_traffic_delta(
         conn: &mut sqlx::SqliteConnection,
         username: &str,
@@ -1002,7 +1022,7 @@ impl Database {
         }
 
         let row = sqlx::query(
-            "SELECT id, status, traffic_limit_bytes, traffic_used_bytes FROM users WHERE username = ?1",
+            "SELECT id, status, traffic_limit_bytes, traffic_used_bytes, owner_admin_id FROM users WHERE username = ?1",
         )
         .bind(username)
         .fetch_optional(&mut *conn)
@@ -1011,6 +1031,37 @@ impl Database {
         let Some(r) = row else {
             return Ok(None);
         };
+        let owner_admin_id: Option<String> = r.try_get("owner_admin_id")?;
+        if let Some(admin_id_str) = owner_admin_id
+            && !admin_id_str.is_empty()
+            && (bytes_up > 0 || bytes_down > 0)
+        {
+            sqlx::query(
+                "UPDATE admins SET used_traffic_bytes = used_traffic_bytes + ?1, \
+                 lifetime_used_traffic_bytes = lifetime_used_traffic_bytes + ?1, \
+                 updated_at = ?2 WHERE id = ?3",
+            )
+            .bind(delta)
+            .bind(&now_str)
+            .bind(&admin_id_str)
+            .execute(&mut *conn)
+            .await?;
+            for (res_name, bucket) in [("hourly", &hour_bucket), ("daily", &day_bucket)] {
+                sqlx::query(
+                    "INSERT INTO traffic_rollups (entity_type, entity_id, bucket_ts, resolution, bytes_up, bytes_down) \
+                     VALUES ('admin', ?1, ?2, ?3, ?4, ?5) \
+                     ON CONFLICT(entity_type, entity_id, bucket_ts, resolution) DO UPDATE \
+                     SET bytes_up = bytes_up + excluded.bytes_up, bytes_down = bytes_down + excluded.bytes_down",
+                )
+                .bind(&admin_id_str)
+                .bind(bucket)
+                .bind(res_name)
+                .bind(up_i)
+                .bind(down_i)
+                .execute(&mut *conn)
+                .await?;
+            }
+        }
         let id_str: String = r.try_get("id")?;
         Ok(Some((
             parse_uuid(&id_str)?,

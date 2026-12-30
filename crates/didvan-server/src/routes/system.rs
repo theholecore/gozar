@@ -318,6 +318,47 @@ pub async fn system_version(
 }
 
 pub async fn openapi_spec() -> Json<Value> {
+    let mut paths = serde_json::Map::new();
+    let entries: &[(&str, Value)] = &[
+        ("/api/v1/auth/status", json!({ "get": { "summary": "Check initialization and session state" } })),
+        ("/api/v1/auth/login", json!({ "post": { "summary": "Authenticate operator with password + optional TOTP" } })),
+        ("/api/v1/auth/api-key", json!({ "post": { "summary": "Authenticate with scoped API key (API only)" } })),
+        ("/api/v1/inbounds", json!({ "get": { "summary": "List inbounds" }, "post": { "summary": "Create inbound" } })),
+        ("/api/v1/outbounds", json!({ "get": { "summary": "List outbounds" }, "post": { "summary": "Create outbound" } })),
+        ("/api/v1/routing-rules", json!({ "get": { "summary": "List routing rules" }, "post": { "summary": "Create routing rule" } })),
+        ("/api/v1/config/synthesize", json!({ "get": { "summary": "Synthesize canonical zurvan TOML" } })),
+        ("/api/v1/zurvan/reload", json!({ "post": { "summary": "Validate and arc-swap hot reload zurvan" } })),
+        ("/api/v1/users", json!({ "get": { "summary": "List users" }, "post": { "summary": "Provision user" } })),
+        ("/api/v1/nodes/{id}", json!({ "put": { "summary": "Edit a remote node" }, "delete": { "summary": "Remove a remote node" } })),
+        ("/api/v1/hosts", json!({ "get": { "summary": "List ordered host profiles" }, "put": { "summary": "Save versioned host profiles" } })),
+        ("/api/v1/hosts/{node}/{inbound}", json!({ "put": { "summary": "Replace subscription hosts using previous and hosts arrays" } })),
+        ("/api/v1/nodes", json!({ "get": { "summary": "List fleet nodes" }, "post": { "summary": "Register edge node" } })),
+        ("/api/v1/system/legacy-subscriptions", json!({ "get": { "summary": "Legacy subscription usage for super admins" } })),
+        ("/api/v1/system/settings", json!({ "get": { "summary": "Get panel network & HTTPS settings" }, "put": { "summary": "Update panel settings" } })),
+        ("/api/v1/system/users-stats", json!({ "get": { "summary": "System user status breakdown and aggregate traffic" } })),
+        ("/api/v1/system/workers-health", json!({ "get": { "summary": "Background worker health and tick latency" } })),
+        ("/api/v1/system/cleanup-settings", json!({ "get": { "summary": "Get retention and rollup settings" }, "put": { "summary": "Update retention and rollup settings" } })),
+        ("/api/v1/system/cleanup/run", json!({ "post": { "summary": "Execute retention cleanup and traffic rollup immediately" } })),
+        ("/api/v1/stats/users/counts", json!({ "get": { "summary": "Time-series online, expired, and limited user counts" } })),
+        ("/api/v1/admins/{id}/usage", json!({ "get": { "summary": "Historical and lifetime traffic usage for an admin" } })),
+        ("/api/v1/admins/{id}/reset-usage", json!({ "post": { "summary": "Reset admin current traffic usage while preserving lifetime usage" } })),
+        ("/api/v1/users/{id}/online-ips", json!({ "get": { "summary": "Live online IP addresses per node for a user" } })),
+        ("/api/v1/nodes/realtime-stats", json!({ "get": { "summary": "Live resource and connection telemetry across all nodes" } })),
+        ("/api/v1/nodes/{id}/stats", json!({ "get": { "summary": "Historical CPU, memory, and bandwidth time-series for a node" } })),
+        ("/api/v1/nodes/usage", json!({ "get": { "summary": "Historical traffic usage series per node" } })),
+        ("/api/v1/public/sub/{token}/usage", json!({ "get": { "summary": "Public user traffic history for subscription portal" } })),
+        ("/api/v1/system/tls/issue", json!({ "post": { "summary": "Issue or renew panel TLS/ACME certificate" } })),
+        ("/api/v1/system/restart", json!({ "post": { "summary": "Trigger graceful panel restart" } })),
+        ("/api/v1/system/api-keys", json!({ "get": { "summary": "List API keys" }, "post": { "summary": "Generate scoped API key" } })),
+        ("/api/v1/system/backups", json!({ "get": { "summary": "List encrypted backups" }, "post": { "summary": "Create encrypted snapshot" } })),
+        ("/api/v1/system/backups/schedule", json!({ "get": { "summary": "Get automated backup schedule" }, "put": { "summary": "Update automated backup schedule" } })),
+        ("/api/v1/system/backups/restore", json!({ "post": { "summary": "Restore encrypted backup snapshot" } })),
+        ("/sub/{token}", json!({ "get": { "summary": "Auto-detecting client subscription endpoint" } })),
+        ("/metrics", json!({ "get": { "summary": "Prometheus metrics exposition" } })),
+    ];
+    for (path, spec) in entries {
+        paths.insert((*path).to_owned(), spec.clone());
+    }
     Json(json!({
         "openapi": "3.1.0",
         "info": {
@@ -329,31 +370,7 @@ pub async fn openapi_spec() -> Json<Value> {
             "description": "Official Didvan & zurvan Documentation",
             "url": "https://github.com/Zurvan-Core/Didvan/tree/master/docs"
         },
-        "paths": {
-            "/api/v1/auth/status": { "get": { "summary": "Check initialization and session state" } },
-            "/api/v1/auth/login": { "post": { "summary": "Authenticate operator with password + optional TOTP" } },
-            "/api/v1/auth/api-key": { "post": { "summary": "Authenticate with scoped API key (API only)" } },
-            "/api/v1/inbounds": { "get": { "summary": "List inbounds" }, "post": { "summary": "Create inbound" } },
-            "/api/v1/outbounds": { "get": { "summary": "List outbounds" }, "post": { "summary": "Create outbound" } },
-            "/api/v1/routing-rules": { "get": { "summary": "List routing rules" }, "post": { "summary": "Create routing rule" } },
-            "/api/v1/config/synthesize": { "get": { "summary": "Synthesize canonical zurvan TOML" } },
-            "/api/v1/zurvan/reload": { "post": { "summary": "Validate and arc-swap hot reload zurvan" } },
-            "/api/v1/users": { "get": { "summary": "List users" }, "post": { "summary": "Provision user" } },
-            "/api/v1/nodes/{id}": { "put": { "summary": "Edit a remote node" }, "delete": { "summary": "Remove a remote node" } },
-            "/api/v1/hosts": { "get": { "summary": "List ordered host profiles" }, "put": { "summary": "Save versioned host profiles" } },
-            "/api/v1/hosts/{node}/{inbound}": { "put": { "summary": "Replace subscription hosts using previous and hosts arrays" } },
-            "/api/v1/nodes": { "get": { "summary": "List fleet nodes" }, "post": { "summary": "Register edge node" } },
-            "/api/v1/system/legacy-subscriptions": { "get": { "summary": "Legacy subscription usage for super admins" } },
-            "/api/v1/system/settings": { "get": { "summary": "Get panel network & HTTPS settings" }, "put": { "summary": "Update panel settings" } },
-            "/api/v1/system/tls/issue": { "post": { "summary": "Issue or renew panel TLS/ACME certificate" } },
-            "/api/v1/system/restart": { "post": { "summary": "Trigger graceful panel restart" } },
-            "/api/v1/system/api-keys": { "get": { "summary": "List API keys" }, "post": { "summary": "Generate scoped API key" } },
-            "/api/v1/system/backups": { "get": { "summary": "List encrypted backups" }, "post": { "summary": "Create encrypted snapshot" } },
-            "/api/v1/system/backups/schedule": { "get": { "summary": "Get automated backup schedule" }, "put": { "summary": "Update automated backup schedule" } },
-            "/api/v1/system/backups/restore": { "post": { "summary": "Restore encrypted backup snapshot" } },
-            "/sub/{token}": { "get": { "summary": "Auto-detecting client subscription endpoint" } },
-            "/metrics": { "get": { "summary": "Prometheus metrics exposition" } }
-        }
+        "paths": paths
     }))
 }
 

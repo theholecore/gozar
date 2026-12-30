@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use clap::Parser;
 use didvan_shared::{AgentHeartbeatRequest, AgentSyncResponse, AgentTrafficReportRequest};
-use sysinfo::System;
+use sysinfo::{Networks, System};
 use tracing::{info, warn};
 
 #[derive(Debug, Parser)]
@@ -221,6 +221,8 @@ async fn main() {
 
     let ready = readiness();
     let mut sys = System::new();
+    let mut networks = Networks::new_with_refreshed_list();
+    let mut last_net_at = std::time::Instant::now();
     let mut last_config = String::new();
     let mut ticker = tokio::time::interval(Duration::from_secs(args.heartbeat_secs.max(5)));
     info!(node = %args.node_name, controllers = urls.len(), "didvan-agent started");
@@ -348,6 +350,20 @@ async fn main() {
                         }
                     };
 
+                    networks.refresh(true);
+                    let net_elapsed = last_net_at.elapsed().as_secs_f64().max(1.0);
+                    last_net_at = std::time::Instant::now();
+                    let (mut rx_bytes, mut tx_bytes) = (0_u64, 0_u64);
+                    for (name, data) in &networks {
+                        if name != "lo" {
+                            rx_bytes = rx_bytes.saturating_add(data.received());
+                            tx_bytes = tx_bytes.saturating_add(data.transmitted());
+                        }
+                    }
+                    let rx_bps = (rx_bytes as f64 / net_elapsed).round().max(0.0) as u64;
+                    let tx_bps = (tx_bytes as f64 / net_elapsed).round().max(0.0) as u64;
+                    let online_user_ips = collect_online_user_ips(&core).await;
+
                     let payload = AgentHeartbeatRequest {
                         agent_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
                         core_version: Some(version),
@@ -357,6 +373,12 @@ async fn main() {
                         cpu_percent: sys.global_cpu_usage(),
                         memory_used_bytes: sys.used_memory(),
                         online_users,
+                        mem_total_bytes: sys.total_memory(),
+                        cpu_cores: u32::try_from(sys.cpus().len()).unwrap_or(0),
+                        rx_bps,
+                        tx_bps,
+                        uptime_secs: System::uptime(),
+                        online_user_ips,
                     };
                     let mut req = client.post(&heartbeat_url).json(&payload);
                     if let Some(key) = args.api_key.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -390,6 +412,43 @@ async fn main() {
             warn!("no valid node policy, lease will expire");
         }
     }
+}
+
+async fn collect_online_user_ips(
+    core: &didvan_zurvan::ZurvanApiClient,
+) -> std::collections::BTreeMap<String, Vec<String>> {
+    let Ok(envelope) = core.list_connections().await else {
+        return std::collections::BTreeMap::new();
+    };
+    let mut grouped: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    for conn in &envelope.connections {
+        let user = conn
+            .get("metadata")
+            .and_then(|m| m.get("user"))
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| conn.get("user").and_then(serde_json::Value::as_str))
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let raw_ip = conn
+            .get("metadata")
+            .and_then(|m| m.get("sourceIP").or_else(|| m.get("source_ip")))
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| conn.get("source_ip").and_then(serde_json::Value::as_str))
+            .or_else(|| conn.get("source").and_then(serde_json::Value::as_str))
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let (Some(u), Some(ip_raw)) = (user, raw_ip) {
+            let ip = ip_raw
+                .parse::<std::net::SocketAddr>()
+                .map_or_else(|_| ip_raw.to_owned(), |sock| sock.ip().to_string());
+            grouped.entry(u.to_owned()).or_default().insert(ip);
+        }
+    }
+    grouped
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect()
 }
 
 #[test]

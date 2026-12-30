@@ -1330,7 +1330,43 @@ pub async fn agent_heartbeat(
     {
         tracing::warn!(%err, "node sampling failed");
     }
+    let online_count = req.online_users.values().filter(|&&c| c > 0).count();
     state.update_node_online_users(&req.node_name, req.online_users);
+    if !req.online_user_ips.is_empty() {
+        state.update_node_online_ips(&req.node_name, req.online_user_ips);
+    }
+    state.update_node_realtime(didvan_shared::NodeRealtimeStats {
+        node_id: node.id,
+        node_name: node.name.clone(),
+        status: "online".to_owned(),
+        is_local: false,
+        cpu_cores: req.cpu_cores,
+        cpu_percent: req.cpu_percent,
+        mem_used_bytes: req.memory_used_bytes,
+        mem_total_bytes: req.mem_total_bytes,
+        rx_bps: req.rx_bps,
+        tx_bps: req.tx_bps,
+        active_connections: req.active_connections,
+        online_users: online_count,
+        uptime_secs: req.uptime_secs,
+        updated_at: Some(chrono::Utc::now()),
+    });
+    let cleanup = state.db.load_cleanup_settings().await.unwrap_or_default();
+    if cleanup.record_node_stats {
+        let _ = state
+            .db
+            .record_node_resource_sample(
+                node.id,
+                chrono::Utc::now().timestamp(),
+                req.cpu_percent,
+                req.memory_used_bytes,
+                req.mem_total_bytes,
+                req.rx_bps,
+                req.tx_bps,
+                req.active_connections,
+            )
+            .await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

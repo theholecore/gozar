@@ -24,6 +24,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Drawer } from "vaul";
+import { PublicPortalUsageCard } from "@/components/analytics-panels";
 import { useI18n } from "@/lib/i18n";
 import { CountryFlag } from "@/components/ui/country-flag";
 import { CopyableField } from "@/components/ui/origin-inputs";
@@ -942,6 +943,10 @@ export function PublicPortalPage({ token }: { token: string }) {
               </div>
             )}
           </Card>
+        </motion.section>
+
+        <motion.section variants={STAGGER_ITEM}>
+          <PublicPortalUsageCard token={token} />
         </motion.section>
       </motion.div>
 

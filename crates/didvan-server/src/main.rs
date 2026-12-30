@@ -8,7 +8,9 @@ use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 use tracing::{error, info, warn};
 
-use didvan_server::accounting::{spawn_accounting_task, spawn_notification_dispatcher};
+use didvan_server::accounting::{
+    spawn_accounting_task, spawn_cleanup_task, spawn_notification_dispatcher,
+};
 use didvan_server::auth::password;
 use didvan_server::build_router;
 use didvan_server::routes::system::{spawn_backup_scheduler, spawn_tls_renewal_task};
@@ -216,8 +218,9 @@ async fn main() {
         didvan_server::routes::zurvan::watch_core(state.clone());
     }
     spawn_accounting_task(state.clone());
+    spawn_cleanup_task(state.clone());
 
-    spawn_notification_dispatcher(db.clone(), state.vault.clone(), events.clone());
+    spawn_notification_dispatcher(state.clone());
     spawn_backup_scheduler(db, state.vault.clone(), events.clone());
     spawn_tls_renewal_task(events);
 

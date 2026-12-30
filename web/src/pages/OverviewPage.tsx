@@ -1,3 +1,4 @@
+import { OverviewAnalyticsSection } from "@/components/analytics-panels";
 import { RouteHealth } from "@/components/route-health";
 import NumberFlow from "@number-flow/react";
 import { useQuery } from "@tanstack/react-query";
@@ -309,6 +310,9 @@ export function OverviewPage({
       </motion.div>
 
       {admin && <motion.div variants={STAGGER_ITEM}><RouteHealth status={status} owner={auth.data?.admin?.role==="super_admin"}/></motion.div>}
+      <motion.div variants={STAGGER_ITEM}>
+        <OverviewAnalyticsSection />
+      </motion.div>
       <motion.div variants={STAGGER_ITEM}>
         <Card className="p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -11,6 +11,10 @@ use crate::auth::rate_limit::RateLimiter;
 use crate::telemetry::EventBus;
 
 type OnlineUsers = Arc<DashMap<String, (Instant, std::collections::BTreeMap<String, usize>)>>;
+type OnlineUserIps =
+    Arc<DashMap<String, (Instant, std::collections::BTreeMap<String, Vec<String>>)>>;
+type NodeRealtimeMap = Arc<DashMap<Uuid, (Instant, didvan_shared::NodeRealtimeStats)>>;
+type WorkerHealthMap = Arc<DashMap<String, didvan_shared::WorkerHealthEntry>>;
 
 #[derive(Debug)]
 pub struct Lease {
@@ -127,6 +131,9 @@ pub struct AppState {
     pub acme_challenges: Arc<DashMap<String, String>>,
     pub passkey_challenges: Arc<DashMap<String, (Option<Uuid>, Instant)>>,
     pub online_users_by_node: OnlineUsers,
+    pub online_user_ips_by_node: OnlineUserIps,
+    pub node_realtime_stats: NodeRealtimeMap,
+    pub worker_health: WorkerHealthMap,
 }
 
 impl AppState {
@@ -162,6 +169,9 @@ impl AppState {
             acme_challenges: Arc::new(DashMap::new()),
             passkey_challenges: Arc::new(DashMap::new()),
             online_users_by_node: Arc::new(DashMap::new()),
+            online_user_ips_by_node: Arc::new(DashMap::new()),
+            node_realtime_stats: Arc::new(DashMap::new()),
+            worker_health: Arc::new(DashMap::new()),
         }
     }
 
@@ -172,6 +182,134 @@ impl AppState {
     ) {
         self.online_users_by_node
             .insert(node_name.to_owned(), (Instant::now(), users));
+    }
+
+    pub fn update_node_online_ips(
+        &self,
+        node_name: &str,
+        ips: std::collections::BTreeMap<String, Vec<String>>,
+    ) {
+        self.online_user_ips_by_node
+            .insert(node_name.to_owned(), (Instant::now(), ips));
+    }
+
+    pub fn user_online_ips_snapshot(
+        &self,
+        username: &str,
+        nodes: &[didvan_shared::NodeRecord],
+        filter_node_id: Option<Uuid>,
+    ) -> Vec<didvan_shared::UserOnlineIpEntry> {
+        let now = Instant::now();
+        let mut by_key: std::collections::HashMap<String, (String, String)> =
+            std::collections::HashMap::new();
+        for node in nodes {
+            let key = if node.is_local {
+                "local".to_owned()
+            } else {
+                node.name.clone()
+            };
+            by_key.insert(key, (node.id.to_string(), node.name.clone()));
+        }
+        let mut entries = Vec::new();
+        for item in self.online_user_ips_by_node.iter() {
+            let (ts, map) = item.value();
+            if now.duration_since(*ts) > Duration::from_secs(60) {
+                continue;
+            }
+            let Some(ips) = map.get(username) else {
+                continue;
+            };
+            if ips.is_empty() {
+                continue;
+            }
+            let (node_id, node_name) = by_key
+                .get(item.key())
+                .cloned()
+                .unwrap_or_else(|| (item.key().clone(), item.key().clone()));
+            if let Some(target_id) = filter_node_id
+                && node_id != target_id.to_string()
+            {
+                continue;
+            }
+            entries.push(didvan_shared::UserOnlineIpEntry {
+                node_id,
+                node_name,
+                ips: ips.clone(),
+            });
+        }
+        entries.sort_by(|a, b| a.node_name.cmp(&b.node_name));
+        entries
+    }
+
+    pub fn online_users_count_by_node(
+        &self,
+        nodes: &[didvan_shared::NodeRecord],
+    ) -> std::collections::BTreeMap<String, i64> {
+        let now = Instant::now();
+        let mut key_to_id = std::collections::HashMap::new();
+        for node in nodes {
+            let key = if node.is_local {
+                "local".to_owned()
+            } else {
+                node.name.clone()
+            };
+            key_to_id.insert(key, node.id.to_string());
+        }
+        let mut out = std::collections::BTreeMap::new();
+        for entry in self.online_users_by_node.iter() {
+            let (ts, map) = entry.value();
+            if now.duration_since(*ts) <= Duration::from_secs(60) {
+                let active = map.values().filter(|&&c| c > 0).count();
+                let id = key_to_id
+                    .get(entry.key())
+                    .cloned()
+                    .unwrap_or_else(|| entry.key().clone());
+                out.insert(id, i64::try_from(active).unwrap_or(i64::MAX));
+            }
+        }
+        out
+    }
+
+    pub fn update_node_realtime(&self, stats: didvan_shared::NodeRealtimeStats) {
+        self.node_realtime_stats
+            .insert(stats.node_id, (Instant::now(), stats));
+    }
+
+    pub fn record_worker_tick(
+        &self,
+        name: &str,
+        status: &str,
+        duration_ms: u64,
+        error: Option<String>,
+    ) {
+        self.worker_health.insert(
+            name.to_owned(),
+            didvan_shared::WorkerHealthEntry {
+                name: name.to_owned(),
+                status: status.to_owned(),
+                last_tick_at: Some(chrono::Utc::now()),
+                last_duration_ms: Some(duration_ms),
+                last_error: error,
+            },
+        );
+    }
+
+    pub fn workers_health_snapshot(&self) -> didvan_shared::WorkersHealthResponse {
+        let mut workers = Vec::new();
+        for name in ["accounting", "cleanup", "notifications"] {
+            if let Some(entry) = self.worker_health.get(name) {
+                workers.push(entry.value().clone());
+            } else {
+                workers.push(didvan_shared::WorkerHealthEntry {
+                    name: name.to_owned(),
+                    status: "idle".to_owned(),
+                    last_tick_at: None,
+                    last_duration_ms: None,
+                    last_error: None,
+                });
+            }
+        }
+        didvan_shared::WorkersHealthResponse { workers }
     }
 
     pub fn online_users_snapshot(&self) -> std::collections::BTreeMap<String, u32> {

@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
-use didvan_db::{Database, SecretVault};
+use didvan_db::Database;
 use didvan_shared::{AlertSeverity, WsServerEvent};
 use didvan_zurvan::ZurvanBridge;
 use serde_json::Value;
@@ -88,18 +88,24 @@ pub async fn check_node_quota_alerts(db: &Database, events: &EventBus) {
     }
 }
 
-pub fn spawn_notification_dispatcher(
-    db: Database,
-    vault: std::sync::Arc<SecretVault>,
-    events: EventBus,
-) {
+pub fn spawn_notification_dispatcher(state: crate::state::AppState) {
     tokio::spawn(async move {
-        let mut rx = events.subscribe();
+        let db = state.db.clone();
+        let vault = state.vault.clone();
+        let mut rx = state.events.subscribe();
+        state.record_worker_tick("notifications", "ok", 0, None);
         loop {
             match rx.recv().await {
                 Ok(WsServerEvent::Alert(alert)) => {
+                    let started = Instant::now();
                     let Ok(channels) = db.list_enabled_notification_channels_with_secrets().await
                     else {
+                        state.record_worker_tick(
+                            "notifications",
+                            "error",
+                            u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                            Some("failed to load channels".into()),
+                        );
                         continue;
                     };
                     let severity_str = match alert.severity {
@@ -142,6 +148,12 @@ pub fn spawn_notification_dispatcher(
                             });
                         }
                     }
+                    state.record_worker_tick(
+                        "notifications",
+                        "ok",
+                        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                        None,
+                    );
                 }
                 Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
@@ -183,10 +195,28 @@ fn extract_conn_id(conn: &Value) -> Option<u64> {
     })
 }
 
-async fn enforce_ip_limits(db: &Database, zurvan: &ZurvanBridge, events: &EventBus) {
+async fn enforce_ip_limits_and_collect_ips(
+    state: &crate::state::AppState,
+    db: &Database,
+    zurvan: &ZurvanBridge,
+    events: &EventBus,
+) {
     let Ok(envelope) = zurvan.api.list_connections().await else {
         return;
     };
+    let mut local_ips: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    for conn in &envelope.connections {
+        if let (Some(username), Some(ip)) = (extract_conn_user(conn), extract_conn_ip(conn)) {
+            local_ips.entry(username.to_owned()).or_default().insert(ip);
+        }
+    }
+    let collected: std::collections::BTreeMap<String, Vec<String>> = local_ips
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().collect()))
+        .collect();
+    state.update_node_online_ips("local", collected);
+
     if envelope.connections.is_empty() {
         return;
     }
@@ -261,11 +291,20 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
         let events = state.events.clone();
         let online_users_by_node = state.online_users_by_node.clone();
         let mut sync_inbounds = false;
+        let mut sys = sysinfo::System::new();
+        let mut networks = sysinfo::Networks::new_with_refreshed_list();
+        let mut last_net_at = Instant::now();
+        let mut last_sample_bucket = 0_i64;
         let mut interval = tokio::time::interval(Duration::from_secs(10));
         loop {
             interval.tick().await;
+            let tick_started = Instant::now();
+            let mut local_active_conns = 0_usize;
+            let mut local_online_count = 0_usize;
 
             if let Ok(health) = zurvan.api.health().await {
+                local_active_conns = health.active_connections;
+                local_online_count = health.online_users.values().filter(|&&c| c > 0).count();
                 let _ = db
                     .touch_local_node_connections(health.active_connections)
                     .await;
@@ -273,6 +312,89 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                     "local".to_owned(),
                     (std::time::Instant::now(), health.online_users),
                 );
+            }
+
+            sys.refresh_cpu_usage();
+            sys.refresh_memory();
+            networks.refresh(true);
+            let elapsed_secs = last_net_at.elapsed().as_secs_f64().max(1.0);
+            last_net_at = Instant::now();
+            let (mut rx_total, mut tx_total) = (0_u64, 0_u64);
+            for (name, data) in &networks {
+                if name != "lo" {
+                    rx_total = rx_total.saturating_add(data.received());
+                    tx_total = tx_total.saturating_add(data.transmitted());
+                }
+            }
+            let rx_bps = (rx_total as f64 / elapsed_secs).round().max(0.0) as u64;
+            let tx_bps = (tx_total as f64 / elapsed_secs).round().max(0.0) as u64;
+            let cpu_percent = sys.global_cpu_usage();
+            let mem_used = sys.used_memory();
+            let mem_total = sys.total_memory();
+            let cpu_cores = u32::try_from(sys.cpus().len()).unwrap_or(0);
+            let uptime_secs = sysinfo::System::uptime();
+
+            if let Ok(local_id) = db.ensure_local_node().await {
+                state.update_node_realtime(didvan_shared::NodeRealtimeStats {
+                    node_id: local_id,
+                    node_name: "Local Master".to_owned(),
+                    status: "online".to_owned(),
+                    is_local: true,
+                    cpu_cores,
+                    cpu_percent,
+                    mem_used_bytes: mem_used,
+                    mem_total_bytes: mem_total,
+                    rx_bps,
+                    tx_bps,
+                    active_connections: local_active_conns,
+                    online_users: local_online_count,
+                    uptime_secs,
+                    updated_at: Some(chrono::Utc::now()),
+                });
+                let now_ts = chrono::Utc::now().timestamp();
+                let current_min = now_ts.div_euclid(60);
+                if current_min > last_sample_bucket {
+                    last_sample_bucket = current_min;
+                    let cleanup = db.load_cleanup_settings().await.unwrap_or_default();
+                    if cleanup.record_node_stats {
+                        let _ = db
+                            .record_node_resource_sample(
+                                local_id,
+                                now_ts,
+                                cpu_percent,
+                                mem_used,
+                                mem_total,
+                                rx_bps,
+                                tx_bps,
+                                local_active_conns,
+                            )
+                            .await;
+                    }
+                    if let Ok((_, _, _, _, expired_cnt, limited_cnt)) =
+                        db.system_users_breakdown().await
+                    {
+                        let online_total =
+                            i64::try_from(state.online_users_snapshot().len()).unwrap_or(i64::MAX);
+                        let _ = db
+                            .record_user_count_sample(
+                                now_ts,
+                                "all",
+                                online_total,
+                                expired_cnt,
+                                limited_cnt,
+                            )
+                            .await;
+                        if let Ok(nodes) = db.list_nodes().await {
+                            for (node_id_str, node_online) in
+                                state.online_users_count_by_node(&nodes)
+                            {
+                                let _ = db
+                                    .record_user_count_sample(now_ts, &node_id_str, node_online, 0, 0)
+                                    .await;
+                            }
+                        }
+                    }
+                }
             }
 
             {
@@ -355,7 +477,7 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                     Err(err) => tracing::warn!(%err, "inbound update pending"),
                 }
             }
-            enforce_ip_limits(&db, &zurvan, &events).await;
+            enforce_ip_limits_and_collect_ips(&state, &db, &zurvan, &events).await;
 
             if let Ok(purged) = db.purge_expired_firewall_bans().await
                 && purged > 0
@@ -383,6 +505,68 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                 }
             }
             check_node_quota_alerts(&db, &events).await;
+            state.record_worker_tick(
+                "accounting",
+                "ok",
+                u64::try_from(tick_started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                None,
+            );
+        }
+    });
+}
+
+pub fn spawn_cleanup_task(state: crate::state::AppState) {
+    tokio::spawn(async move {
+        state.record_worker_tick("cleanup", "idle", 0, None);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let mut interval = tokio::time::interval(Duration::from_secs(21_600));
+        loop {
+            interval.tick().await;
+            let started = Instant::now();
+            match state.db.load_cleanup_settings().await {
+                Ok(settings) => {
+                    match state
+                        .db
+                        .run_cleanup_and_rollup(&settings, chrono::Utc::now().timestamp())
+                        .await
+                    {
+                        Ok(report) => {
+                            state.record_worker_tick(
+                                "cleanup",
+                                "ok",
+                                u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                                None,
+                            );
+                            if report.deleted_users > 0 || report.rolled_up_rows > 0 {
+                                tracing::info!(
+                                    deleted_users = report.deleted_users,
+                                    rolled_up = report.rolled_up_rows,
+                                    deleted_history = report.deleted_user_history_rows,
+                                    deleted_node_stats = report.deleted_node_stats_rows,
+                                    "periodic cleanup and rollup completed"
+                                );
+                            }
+                        }
+                        Err(err) => {
+                            tracing::warn!(%err, "periodic cleanup failed");
+                            state.record_worker_tick(
+                                "cleanup",
+                                "error",
+                                u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                                Some(err.to_string()),
+                            );
+                        }
+                    }
+                }
+                Err(err) => {
+                    state.record_worker_tick(
+                        "cleanup",
+                        "error",
+                        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                        Some(err.to_string()),
+                    );
+                }
+            }
         }
     });
 }

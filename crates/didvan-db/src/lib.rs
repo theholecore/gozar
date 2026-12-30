@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod analytics;
 pub mod controls;
 pub mod cores;
 pub mod fleet;
@@ -50,6 +51,8 @@ pub struct AdminRecord {
     pub last_login_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub used_traffic_bytes: i64,
+    pub lifetime_used_traffic_bytes: i64,
 }
 
 impl From<&AdminRecord> for AdminView {
@@ -62,6 +65,8 @@ impl From<&AdminRecord> for AdminView {
             is_active: value.is_active,
             last_login_at: value.last_login_at,
             created_at: value.created_at,
+            used_traffic_bytes: value.used_traffic_bytes,
+            lifetime_used_traffic_bytes: value.lifetime_used_traffic_bytes,
         }
     }
 }
@@ -147,6 +152,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn update_node_fields(
         &self,
         id: uuid::Uuid,
@@ -313,6 +319,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn upsert_smart_routing_rule(
         &self,
         node_id: uuid::Uuid,
@@ -323,7 +330,7 @@ impl Database {
         is_enabled: bool,
         now_ts: &str,
     ) -> Result<(), DbError> {
-        let enabled_i: i32 = if is_enabled { 1 } else { 0 };
+        let enabled_i: i32 = i32::from(is_enabled);
         let existing: Option<(String,)> =
             sqlx::query_as("SELECT id FROM routing_rules WHERE name = ?1")
                 .bind(name)
@@ -448,6 +455,8 @@ impl Database {
             last_login_at: None,
             created_at: now,
             updated_at: now,
+            used_traffic_bytes: 0,
+            lifetime_used_traffic_bytes: 0,
         })
     }
 
@@ -457,7 +466,8 @@ impl Database {
     ) -> Result<Option<AdminRecord>, DbError> {
         let row = sqlx::query(
             "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
-             recovery_codes_enc, is_active, last_login_at, created_at, updated_at \
+             recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
+             used_traffic_bytes, lifetime_used_traffic_bytes \
              FROM admins WHERE username = ?1",
         )
         .bind(username)
@@ -470,7 +480,8 @@ impl Database {
     pub async fn get_admin_by_id(&self, id: Uuid) -> Result<Option<AdminRecord>, DbError> {
         let row = sqlx::query(
             "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
-             recovery_codes_enc, is_active, last_login_at, created_at, updated_at \
+             recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
+             used_traffic_bytes, lifetime_used_traffic_bytes \
              FROM admins WHERE id = ?1",
         )
         .bind(id.to_string())
@@ -483,7 +494,8 @@ impl Database {
     pub async fn list_admins(&self) -> Result<Vec<AdminRecord>, DbError> {
         let rows = sqlx::query(
             "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
-             recovery_codes_enc, is_active, last_login_at, created_at, updated_at \
+             recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
+             used_traffic_bytes, lifetime_used_traffic_bytes \
              FROM admins ORDER BY created_at ASC",
         )
         .fetch_all(&self.pool)
@@ -775,6 +787,8 @@ fn parse_admin_row(row: &sqlx::sqlite::SqliteRow) -> Result<AdminRecord, DbError
         last_login_at: last_login_str.as_deref().map(parse_dt).transpose()?,
         created_at: parse_dt(&created_str)?,
         updated_at: parse_dt(&updated_str)?,
+        used_traffic_bytes: row.try_get("used_traffic_bytes").unwrap_or(0),
+        lifetime_used_traffic_bytes: row.try_get("lifetime_used_traffic_bytes").unwrap_or(0),
     })
 }
 

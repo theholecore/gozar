@@ -116,6 +116,8 @@ export interface AdminView {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
+  used_traffic_bytes?: number;
+  lifetime_used_traffic_bytes?: number;
 }
 
 export interface AuthStatusResponse {
@@ -1279,4 +1281,208 @@ export const systemApi = {
       body: JSON.stringify({ source_panel, payload_json }),
     }),
   version: () => apiFetch<SystemVersionResponse>("/system/version"),
+};
+
+export interface UserCountPoint {
+  bucket_ts: string;
+  count: number;
+}
+
+export interface UserCountSeriesResponse {
+  metric: string;
+  period: string;
+  start: string;
+  end: string;
+  count_during_period: number;
+  series: Record<string, UserCountPoint[]>;
+}
+
+export interface AdminUsageResponse {
+  admin_id: string;
+  username: string;
+  used_traffic_bytes: number;
+  lifetime_used_traffic_bytes: number;
+  period: string;
+  start: string;
+  end: string;
+  points: TrafficRollupPoint[];
+}
+
+export interface UserOnlineIpEntry {
+  node_id: string;
+  node_name: string;
+  ips: string[];
+}
+
+export interface UserOnlineIpsResponse {
+  user_id: string;
+  username: string;
+  total_ips: number;
+  nodes: UserOnlineIpEntry[];
+}
+
+export interface NodeRealtimeStats {
+  node_id: string;
+  node_name: string;
+  status: string;
+  is_local: boolean;
+  cpu_cores: number;
+  cpu_percent: number;
+  mem_used_bytes: number;
+  mem_total_bytes: number;
+  rx_bps: number;
+  tx_bps: number;
+  active_connections: number;
+  online_users: number;
+  uptime_secs: number;
+  updated_at: string | null;
+}
+
+export interface NodeResourcePoint {
+  bucket_ts: string;
+  cpu_percent: number;
+  mem_usage_percent: number;
+  mem_used_bytes: number;
+  mem_total_bytes: number;
+  rx_bps: number;
+  tx_bps: number;
+  active_connections: number;
+}
+
+export interface NodeResourceStatsResponse {
+  node_id: string;
+  period: string;
+  start: string;
+  end: string;
+  points: NodeResourcePoint[];
+}
+
+export interface NodeUsageSeriesResponse {
+  period: string;
+  start: string;
+  end: string;
+  series: Record<string, TrafficRollupPoint[]>;
+}
+
+export interface SystemUsersStatsResponse {
+  total_users: number;
+  online_users: number;
+  active_users: number;
+  on_hold_users: number;
+  disabled_users: number;
+  expired_users: number;
+  limited_users: number;
+  total_up_bytes: number;
+  total_down_bytes: number;
+  active_connections: number;
+}
+
+export interface WorkerHealthEntry {
+  name: string;
+  status: string;
+  last_tick_at: string | null;
+  last_duration_ms: number | null;
+  last_error: string | null;
+}
+
+export interface WorkersHealthResponse {
+  workers: WorkerHealthEntry[];
+}
+
+export interface CleanupSettings {
+  expired_users_retention_days: number | null;
+  include_limited_users: boolean;
+  usage_history_retention_days: number | null;
+  node_stats_retention_days: number | null;
+  usage_rollup_hourly_after_days: number | null;
+  usage_rollup_half_day_after_days: number | null;
+  usage_rollup_daily_after_days: number | null;
+  reset_usage_clean_chart_data: boolean;
+  record_node_stats: boolean;
+}
+
+export interface CleanupRunReport {
+  deleted_users: number;
+  deleted_user_history_rows: number;
+  deleted_rollup_rows: number;
+  deleted_node_stats_rows: number;
+  deleted_user_count_rows: number;
+  rolled_up_rows: number;
+}
+
+export const analyticsApi = {
+  userCountSeries: (params: {
+    metric: "online" | "expired" | "limited";
+    period: "minute" | "hour" | "day" | "month";
+    start?: number;
+    end?: number;
+    node_id?: string;
+    group_by_node?: boolean;
+  }) => {
+    const qs = new URLSearchParams();
+    qs.set("metric", params.metric);
+    qs.set("period", params.period);
+    if (params.start !== undefined) qs.set("start", String(params.start));
+    if (params.end !== undefined) qs.set("end", String(params.end));
+    if (params.node_id) qs.set("node_id", params.node_id);
+    if (params.group_by_node) qs.set("group_by_node", "true");
+    return apiFetch<UserCountSeriesResponse>(`/stats/users/counts?${qs.toString()}`);
+  },
+  adminUsage: (
+    adminId: string,
+    params: { period: "hour" | "day" | "month"; start?: number; end?: number },
+  ) => {
+    const qs = new URLSearchParams({ period: params.period });
+    if (params.start !== undefined) qs.set("start", String(params.start));
+    if (params.end !== undefined) qs.set("end", String(params.end));
+    return apiFetch<AdminUsageResponse>(`/admins/${adminId}/usage?${qs.toString()}`);
+  },
+  resetAdminUsage: (adminId: string) =>
+    apiFetch<AdminView>(`/admins/${adminId}/reset-usage`, { method: "POST" }),
+  userOnlineIps: (userId: string, nodeId?: string) => {
+    const suffix = nodeId ? `?node_id=${encodeURIComponent(nodeId)}` : "";
+    return apiFetch<UserOnlineIpsResponse>(`/users/${userId}/online-ips${suffix}`);
+  },
+  nodesRealtimeStats: () => apiFetch<NodeRealtimeStats[]>("/nodes/realtime-stats"),
+  nodeResourceStats: (
+    nodeId: string,
+    params: { period: "minute" | "hour" | "day"; start?: number; end?: number },
+  ) => {
+    const qs = new URLSearchParams({ period: params.period });
+    if (params.start !== undefined) qs.set("start", String(params.start));
+    if (params.end !== undefined) qs.set("end", String(params.end));
+    return apiFetch<NodeResourceStatsResponse>(`/nodes/${nodeId}/stats?${qs.toString()}`);
+  },
+  nodesUsageSeries: (params: {
+    node_id?: string;
+    period: "hour" | "day" | "month";
+    start?: number;
+    end?: number;
+  }) => {
+    const qs = new URLSearchParams({ period: params.period });
+    if (params.node_id) qs.set("node_id", params.node_id);
+    if (params.start !== undefined) qs.set("start", String(params.start));
+    if (params.end !== undefined) qs.set("end", String(params.end));
+    return apiFetch<NodeUsageSeriesResponse>(`/nodes/usage?${qs.toString()}`);
+  },
+  systemUsersStats: () => apiFetch<SystemUsersStatsResponse>("/system/users-stats"),
+  workersHealth: () => apiFetch<WorkersHealthResponse>("/system/workers-health"),
+  getCleanupSettings: () => apiFetch<CleanupSettings>("/system/cleanup-settings"),
+  updateCleanupSettings: (req: CleanupSettings) =>
+    apiFetch<CleanupSettings>("/system/cleanup-settings", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  runCleanupNow: () =>
+    apiFetch<CleanupRunReport>("/system/cleanup/run", { method: "POST" }),
+  publicSubUsage: async (token: string, range: "24h" | "7d" | "30d") => {
+    const resp = await fetch(
+      `/api/v1/public/sub/${encodeURIComponent(token)}/usage?range=${encodeURIComponent(range)}`,
+      { credentials: "omit" },
+    );
+    if (!resp.ok) {
+      throw new Error(await responseError(resp));
+    }
+    return (await resp.json()) as TrafficRollupPoint[];
+  },
 };
