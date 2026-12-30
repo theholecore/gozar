@@ -204,6 +204,17 @@ pub async fn resolve_auth_from_api_key(
     let Some(key_rec) = state.db.get_api_key_by_hash(&key_hash).await? else {
         return Ok(None);
     };
+    if !key_rec.is_enabled {
+        return Ok(None);
+    }
+    if let Some(limit) = key_rec.request_limit
+        && limit > 0
+        && key_rec.request_count >= limit
+    {
+        return Err(ApiError::Forbidden(
+            "API key request limit exceeded".to_owned(),
+        ));
+    }
     let _ = state.db.touch_api_key_used(key_rec.id).await;
     let scope_role = scope_to_role(&key_rec.scope);
     let edge = key_rec
@@ -220,14 +231,20 @@ pub async fn resolve_auth_from_api_key(
     if !admin.is_active || (key_rec.name.starts_with("edge:") && edge.is_none()) {
         return Ok(None);
     }
-    admin.role = admin.role.min(scope_role);
+    if !key_rec.inherit_permissions || edge.is_some() {
+        admin.role = admin.role.min(scope_role);
+    }
 
     Ok(Some(AuthContext {
         admin,
         csrf_token: String::new(),
         token_hash: key_hash,
         edge,
-        scope: Some(key_rec.scope),
+        scope: if key_rec.inherit_permissions && edge.is_none() {
+            None
+        } else {
+            Some(key_rec.scope)
+        },
     }))
 }
 

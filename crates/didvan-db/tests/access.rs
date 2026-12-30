@@ -203,6 +203,7 @@ async fn operator_access_and_queued_renewal() -> Result {
         name: "Monitor".into(),
         admins: vec![admin.id],
         permissions: [("users".into(), "read".into())].into(),
+        policy: didvan_shared::RolePolicy::default(),
     };
     assert!(db.save_access(&profile).await?);
     assert_eq!(

@@ -14,6 +14,10 @@ pub struct ApiKeyAuthRecord {
     pub name: String,
     pub scope: String,
     pub created_by: Option<Uuid>,
+    pub request_limit: Option<i64>,
+    pub request_count: i64,
+    pub inherit_permissions: bool,
+    pub is_enabled: bool,
 }
 
 pub struct LegacyUser {
@@ -62,7 +66,9 @@ impl Database {
 
     pub async fn list_api_keys(&self) -> Result<Vec<ApiKeyView>, DbError> {
         let rows = sqlx::query(
-            "SELECT id, name, key_prefix, scope, last_used_at, created_at FROM api_keys ORDER BY created_at DESC",
+            "SELECT id, name, key_prefix, scope, last_used_at, created_at, \
+             request_limit, request_count, inherit_permissions, is_enabled \
+             FROM api_keys ORDER BY created_at DESC",
         )
         .fetch_all(self.pool())
         .await?;
@@ -77,11 +83,27 @@ impl Database {
         scope: &str,
         created_by: Option<Uuid>,
     ) -> Result<ApiKeyView, DbError> {
+        self.create_api_key_with_options(name, key_prefix, key_hash, scope, created_by, None, false)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_api_key_with_options(
+        &self,
+        name: &str,
+        key_prefix: &str,
+        key_hash: &str,
+        scope: &str,
+        created_by: Option<Uuid>,
+        request_limit: Option<i64>,
+        inherit_permissions: bool,
+    ) -> Result<ApiKeyView, DbError> {
         let id = Uuid::new_v4();
         let now = Utc::now();
         sqlx::query(
-            "INSERT INTO api_keys (id, name, key_prefix, key_hash, scope, created_by, created_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO api_keys (id, name, key_prefix, key_hash, scope, created_by, created_at, \
+             request_limit, request_count, inherit_permissions, is_enabled) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, 1)",
         )
         .bind(id.to_string())
         .bind(name.trim())
@@ -90,6 +112,8 @@ impl Database {
         .bind(scope)
         .bind(created_by.map(|u| u.to_string()))
         .bind(now.to_rfc3339())
+        .bind(request_limit)
+        .bind(i64::from(inherit_permissions))
         .execute(self.pool())
         .await?;
 
@@ -100,7 +124,98 @@ impl Database {
             scope: scope.to_owned(),
             last_used_at: None,
             created_at: now,
+            request_limit,
+            request_count: 0,
+            inherit_permissions,
+            is_enabled: true,
         })
+    }
+
+    pub async fn update_api_key(
+        &self,
+        id: Uuid,
+        req: &didvan_shared::UpdateApiKeyRequest,
+    ) -> Result<Option<ApiKeyView>, DbError> {
+        let existing = sqlx::query(
+            "SELECT id, name, key_prefix, scope, last_used_at, created_at, \
+             request_limit, request_count, inherit_permissions, is_enabled \
+             FROM api_keys WHERE id = ?1",
+        )
+        .bind(id.to_string())
+        .fetch_optional(self.pool())
+        .await?;
+        let Some(row) = existing else {
+            return Ok(None);
+        };
+        let cur = parse_api_key_row(&row)?;
+        let next_name = req
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&cur.name);
+        let next_scope = req.scope.as_deref().unwrap_or(&cur.scope);
+        let next_limit = if req.clear_request_limit {
+            None
+        } else {
+            req.request_limit.or(cur.request_limit)
+        };
+        let next_inherit = req.inherit_permissions.unwrap_or(cur.inherit_permissions);
+        let next_enabled = req.is_enabled.unwrap_or(cur.is_enabled);
+        let next_count = if req.reset_count { 0 } else { cur.request_count };
+        sqlx::query(
+            "UPDATE api_keys SET name = ?1, scope = ?2, request_limit = ?3, \
+             inherit_permissions = ?4, is_enabled = ?5, request_count = ?6 WHERE id = ?7",
+        )
+        .bind(next_name)
+        .bind(next_scope)
+        .bind(next_limit)
+        .bind(i64::from(next_inherit))
+        .bind(i64::from(next_enabled))
+        .bind(next_count)
+        .bind(id.to_string())
+        .execute(self.pool())
+        .await?;
+        Ok(Some(ApiKeyView {
+            id: cur.id,
+            name: next_name.to_owned(),
+            key_prefix: cur.key_prefix,
+            scope: next_scope.to_owned(),
+            last_used_at: cur.last_used_at,
+            created_at: cur.created_at,
+            request_limit: next_limit,
+            request_count: next_count,
+            inherit_permissions: next_inherit,
+            is_enabled: next_enabled,
+        }))
+    }
+
+    pub async fn rotate_api_key(
+        &self,
+        id: Uuid,
+        key_prefix: &str,
+        key_hash: &str,
+    ) -> Result<Option<ApiKeyView>, DbError> {
+        let res = sqlx::query(
+            "UPDATE api_keys SET key_prefix = ?1, key_hash = ?2, request_count = 0 WHERE id = ?3",
+        )
+        .bind(key_prefix)
+        .bind(key_hash)
+        .bind(id.to_string())
+        .execute(self.pool())
+        .await?;
+        if res.rows_affected() == 0 {
+            return Ok(None);
+        }
+        let row = sqlx::query(
+            "SELECT id, name, key_prefix, scope, last_used_at, created_at, \
+             request_limit, request_count, inherit_permissions, is_enabled \
+             FROM api_keys WHERE id = ?1",
+        )
+        .bind(id.to_string())
+        .fetch_optional(self.pool())
+        .await?;
+        row.as_ref().map(parse_api_key_row).transpose()
     }
 
     pub async fn delete_api_key(&self, id: Uuid) -> Result<bool, DbError> {
@@ -148,6 +263,10 @@ impl Database {
             scope: "read_only".to_owned(),
             last_used_at: None,
             created_at: now,
+            request_limit: None,
+            request_count: 0,
+            inherit_permissions: false,
+            is_enabled: true,
         })
     }
 
@@ -155,31 +274,41 @@ impl Database {
         &self,
         key_hash: &str,
     ) -> Result<Option<ApiKeyAuthRecord>, DbError> {
-        let row =
-            sqlx::query("SELECT id, name, scope, created_by FROM api_keys WHERE key_hash = ?1")
-                .bind(key_hash)
-                .fetch_optional(self.pool())
-                .await?;
+        let row = sqlx::query(
+            "SELECT id, name, scope, created_by, request_limit, request_count, \
+             inherit_permissions, is_enabled FROM api_keys WHERE key_hash = ?1",
+        )
+        .bind(key_hash)
+        .fetch_optional(self.pool())
+        .await?;
         let Some(row) = row else {
             return Ok(None);
         };
         let id_str: String = row.try_get("id")?;
         let created_by_str: Option<String> = row.try_get("created_by")?;
         let created_by = created_by_str.as_deref().map(parse_uuid).transpose()?;
+        let inherit_i: i64 = row.try_get("inherit_permissions").unwrap_or(0);
+        let enabled_i: i64 = row.try_get("is_enabled").unwrap_or(1);
         Ok(Some(ApiKeyAuthRecord {
             id: parse_uuid(&id_str)?,
             name: row.try_get("name")?,
             scope: row.try_get("scope")?,
             created_by,
+            request_limit: row.try_get("request_limit").ok().flatten(),
+            request_count: row.try_get("request_count").unwrap_or(0),
+            inherit_permissions: inherit_i != 0,
+            is_enabled: enabled_i != 0,
         }))
     }
 
     pub async fn touch_api_key_used(&self, id: Uuid) -> Result<(), DbError> {
-        sqlx::query("UPDATE api_keys SET last_used_at = ?1 WHERE id = ?2")
-            .bind(Utc::now().to_rfc3339())
-            .bind(id.to_string())
-            .execute(self.pool())
-            .await?;
+        sqlx::query(
+            "UPDATE api_keys SET last_used_at = ?1, request_count = request_count + 1 WHERE id = ?2",
+        )
+        .bind(Utc::now().to_rfc3339())
+        .bind(id.to_string())
+        .execute(self.pool())
+        .await?;
         Ok(())
     }
 
@@ -494,6 +623,8 @@ fn parse_api_key_row(row: &sqlx::sqlite::SqliteRow) -> Result<ApiKeyView, DbErro
     let id_str: String = row.try_get("id")?;
     let last_str: Option<String> = row.try_get("last_used_at")?;
     let created_str: String = row.try_get("created_at")?;
+    let inherit_i: i64 = row.try_get("inherit_permissions").unwrap_or(0);
+    let enabled_i: i64 = row.try_get("is_enabled").unwrap_or(1);
     Ok(ApiKeyView {
         id: parse_uuid(&id_str)?,
         name: row.try_get("name")?,
@@ -501,6 +632,10 @@ fn parse_api_key_row(row: &sqlx::sqlite::SqliteRow) -> Result<ApiKeyView, DbErro
         scope: row.try_get("scope")?,
         last_used_at: last_str.as_deref().map(parse_dt).transpose()?,
         created_at: parse_dt(&created_str)?,
+        request_limit: row.try_get("request_limit").ok().flatten(),
+        request_count: row.try_get("request_count").unwrap_or(0),
+        inherit_permissions: inherit_i != 0,
+        is_enabled: enabled_i != 0,
     })
 }
 

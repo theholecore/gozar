@@ -1,0 +1,11 @@
+ALTER TABLE access_profiles ADD COLUMN policy_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE api_keys ADD COLUMN request_limit INTEGER;
+ALTER TABLE api_keys ADD COLUMN request_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE api_keys ADD COLUMN inherit_permissions INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE api_keys ADD COLUMN is_enabled INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE admins ADD COLUMN telegram_id INTEGER;
+ALTER TABLE users ADD COLUMN on_hold_timeout_at TEXT;
+ALTER TABLE users ADD COLUMN on_hold_timeout_action TEXT NOT NULL DEFAULT 'activate';
+CREATE INDEX IF NOT EXISTS idx_users_username_lower ON users(LOWER(username));
+CREATE INDEX IF NOT EXISTS idx_admins_telegram_id ON admins(telegram_id);
+CREATE INDEX IF NOT EXISTS idx_users_on_hold_timeout ON users(status, on_hold_timeout_at);

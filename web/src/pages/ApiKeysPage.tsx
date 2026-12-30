@@ -1,12 +1,13 @@
 import { useI18n } from "@/lib/i18n";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { CopyableField } from "@/components/ui/origin-inputs";
 import { Badge, Button, Card, InlineAlert, Input } from "@/components/ui/primitives";
 import { AppSelect } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { systemApi, opsApi } from "@/lib/api";
 import { SPRING_TACTILE, STAGGER_CONTAINER, STAGGER_ITEM } from "@/lib/motion";
 import { copyToClipboard, formatLabel } from "@/lib/utils";
@@ -18,6 +19,8 @@ export function ApiKeysPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [keyName, setKeyName] = useState("Automation Client");
   const [keyScope, setKeyScope] = useState("provisioning");
+  const [requestLimit, setRequestLimit] = useState("");
+  const [inheritPerms, setInheritPerms] = useState(false);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
 
@@ -30,7 +33,17 @@ export function ApiKeysPage() {
     e.preventDefault();
     setErrorMsg(null);
     try {
-      const res = await systemApi.createApiKey(edge==="none"?keyName:"edge:"+edge,edge==="none"?keyScope:"read_only");
+      const parsedLimit = requestLimit.trim() ? Number(requestLimit.trim()) : null;
+      const res = await systemApi.createApiKey(
+        edge === "none" ? keyName : "edge:" + edge,
+        edge === "none" ? keyScope : "read_only",
+        edge === "none"
+          ? {
+              request_limit: parsedLimit && parsedLimit > 0 ? parsedLimit : null,
+              inherit_permissions: inheritPerms,
+            }
+          : undefined,
+      );
       setCreatedToken(res.raw_token);
       toast.success(t("Scoped API key generated"));
       void refetchKeys();
@@ -101,6 +114,26 @@ export function ApiKeysPage() {
                 ]}
               />
             </div>
+            <div className="space-y-1.5">
+              <label className="text-xs text-[#FDFDFD]/75">
+                {locale === "fa" ? "سقف تعداد درخواست (اختیاری)" : "Request Quota Limit (Optional)"}
+              </label>
+              <Input
+                dir="ltr"
+                type="number"
+                min={1}
+                className="font-mono"
+                value={requestLimit}
+                onChange={(e) => setRequestLimit(e.target.value)}
+                placeholder={locale === "fa" ? "نامحدود" : "Unlimited"}
+              />
+            </div>
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-[#161616] px-3 py-2 text-xs text-[#FDFDFD]/85 border border-[#6E6E6E]/25">
+              <span>
+                {locale === "fa" ? "وراثت کامل دسترسی‌های ادمین سازنده" : "Inherit Creator Admin Permissions"}
+              </span>
+              <Switch checked={inheritPerms} onCheckedChange={setInheritPerms} />
+            </label>
             </>}
             <Button type="submit" size="sm">{t("Generate Key")}</Button>
           </form>
@@ -125,9 +158,24 @@ export function ApiKeysPage() {
                 className="flex items-center justify-between rounded-lg bg-[#161616] px-4 py-3 text-xs"
               >
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-[#FDFDFD]">{k.name}</span>
                     <Badge tone="blue">{formatLabel(k.scope)}</Badge>
+                    {k.inherit_permissions && (
+                      <Badge tone="grey">{locale === "fa" ? "وراثت دسترسی" : "Inherited"}</Badge>
+                    )}
+                    {k.request_limit ? (
+                      <Badge
+                        tone={(k.request_count ?? 0) >= k.request_limit ? "orange" : "grey"}
+                        className="font-mono"
+                      >
+                        {k.request_count ?? 0}/{k.request_limit}
+                      </Badge>
+                    ) : (
+                      <Badge tone="grey" className="font-mono">
+                        {k.request_count ?? 0} req
+                      </Badge>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#6E6E6E]">
                     <span>{k.key_prefix}••••••••</span>
@@ -138,17 +186,47 @@ export function ApiKeysPage() {
                     </span>
                   </div>
                 </div>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={async () => {
-                    await systemApi.deleteApiKey(k.id);
-                    toast.info(t("API key revoked"));
-                    void refetchKeys();
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-[#F08700]" />
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={k.is_enabled !== false}
+                    onCheckedChange={async (checked) => {
+                      try {
+                        await systemApi.updateApiKey(k.id, { is_enabled: checked });
+                        void refetchKeys();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Failed to update key");
+                      }
+                    }}
+                  />
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    title={locale === "fa" ? "چرخاندن کلید و ریست شمارنده" : "Rotate Key & Reset Count"}
+                    onClick={async () => {
+                      try {
+                        const res = await systemApi.rotateApiKey(k.id);
+                        setCreatedToken(res.raw_token);
+                        toast.success(locale === "fa" ? "کلید چرخانده شد" : "API key rotated");
+                        void refetchKeys();
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Failed to rotate key");
+                      }
+                    }}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[#007BB5]" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={async () => {
+                      await systemApi.deleteApiKey(k.id);
+                      toast.info(t("API key revoked"));
+                      void refetchKeys();
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-[#F08700]" />
+                  </Button>
+                </div>
               </div>
             ))}
             {(keys ?? []).length === 0 && (

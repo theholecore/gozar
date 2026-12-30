@@ -690,12 +690,14 @@ impl Database {
             .format("%Y-W%W")
             .to_string();
         let month_key = now.format("%Y-%m").to_string();
+        let year_key = now.format("%Y").to_string();
         let mut reset_total = 0_u64;
 
         for (strategy, setting_key, current_period) in [
             ("daily", "last_reset_daily", day_key),
             ("weekly", "last_reset_weekly", week_key),
             ("monthly", "last_reset_monthly", month_key),
+            ("yearly", "last_reset_yearly", year_key),
         ] {
             let last: Option<String> =
                 sqlx::query_scalar("SELECT value_json FROM settings WHERE key = ?")
@@ -741,6 +743,18 @@ impl Database {
                 .saturating_add(u_res.rows_affected())
                 .saturating_add(i_res.rows_affected());
         }
+        let rolling_cutoff = (now - chrono::Duration::days(30)).to_rfc3339();
+        let rolling = sqlx::query(
+            "UPDATE users SET traffic_used_bytes = 0, raw_used = 0, \
+             status = CASE WHEN status = 'limited' THEN 'active' ELSE status END, \
+             updated_at = ?1 \
+             WHERE reset_strategy = 'rolling' AND updated_at <= ?2",
+        )
+        .bind(&now_str)
+        .bind(&rolling_cutoff)
+        .execute(&mut *tx)
+        .await?;
+        reset_total = reset_total.saturating_add(rolling.rows_affected());
         let imported = sqlx::query(
             "UPDATE users SET traffic_used_bytes=0,raw_used=0,
              status=CASE WHEN status='limited' THEN 'active' ELSE status END, updated_at=?
@@ -758,6 +772,151 @@ impl Database {
         reset_total = reset_total.saturating_add(imported.rows_affected());
         tx.commit().await?;
         Ok(reset_total)
+    }
+
+    pub async fn process_on_hold_timeouts(&self) -> Result<u64, DbError> {
+        let now = Utc::now();
+        let now_str = now.to_rfc3339();
+        let rows = sqlx::query(
+            "SELECT id, on_hold_duration_secs, on_hold_timeout_action \
+             FROM users \
+             WHERE status = 'on_hold' AND on_hold_timeout_at IS NOT NULL AND on_hold_timeout_at <= ?1",
+        )
+        .bind(&now_str)
+        .fetch_all(self.pool())
+        .await?;
+        let mut affected = 0_u64;
+        for row in rows {
+            let id: String = row.try_get("id")?;
+            let duration_secs: Option<i64> = row.try_get("on_hold_duration_secs")?;
+            let action: String = row
+                .try_get("on_hold_timeout_action")
+                .unwrap_or_else(|_| "activate".to_owned());
+            match action.as_str() {
+                "disable" => {
+                    let res = sqlx::query(
+                        "UPDATE users SET status = 'disabled', on_hold_timeout_at = NULL, updated_at = ?1 WHERE id = ?2",
+                    )
+                    .bind(&now_str)
+                    .bind(&id)
+                    .execute(self.pool())
+                    .await?;
+                    affected = affected.saturating_add(res.rows_affected());
+                }
+                "delete" => {
+                    let res = sqlx::query("DELETE FROM users WHERE id = ?1")
+                        .bind(&id)
+                        .execute(self.pool())
+                        .await?;
+                    affected = affected.saturating_add(res.rows_affected());
+                }
+                _ => {
+                    let next_exp = duration_secs
+                        .filter(|&s| s > 0)
+                        .map(|s| (now + chrono::Duration::seconds(s)).to_rfc3339());
+                    let res = sqlx::query(
+                        "UPDATE users SET status = 'active', expire_at = ?1, on_hold_timeout_at = NULL, updated_at = ?2 WHERE id = ?3",
+                    )
+                    .bind(next_exp)
+                    .bind(&now_str)
+                    .bind(&id)
+                    .execute(self.pool())
+                    .await?;
+                    affected = affected.saturating_add(res.rows_affected());
+                }
+            }
+        }
+        Ok(affected)
+    }
+
+    pub async fn username_exists_ci(&self, username: &str) -> Result<bool, DbError> {
+        let count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?1)")
+                .bind(username.trim())
+                .fetch_one(self.pool())
+                .await?;
+        Ok(count > 0)
+    }
+
+    pub async fn list_expired_users(
+        &self,
+        before: Option<DateTime<Utc>>,
+        owner_admin_id: Option<Uuid>,
+    ) -> Result<Vec<didvan_shared::UserRecord>, DbError> {
+        let users = self.list_users().await?;
+        let now = Utc::now();
+        Ok(users
+            .into_iter()
+            .filter(|u| {
+                let is_exp = u.status == "expired" || u.expire_at.is_some_and(|t| t <= now);
+                if !is_exp {
+                    return false;
+                }
+                if let Some(owner) = owner_admin_id
+                    && u.owner_admin_id != Some(owner)
+                {
+                    return false;
+                }
+                if let Some(cutoff) = before
+                    && u.expire_at.is_some_and(|t| t > cutoff)
+                {
+                    return false;
+                }
+                true
+            })
+            .collect())
+    }
+
+    pub async fn delete_expired_users(
+        &self,
+        before: Option<DateTime<Utc>>,
+        owner_admin_id: Option<Uuid>,
+    ) -> Result<u64, DbError> {
+        let expired = self.list_expired_users(before, owner_admin_id).await?;
+        let mut deleted = 0_u64;
+        for u in expired {
+            if self.delete_subscription(u.id).await? {
+                deleted = deleted.saturating_add(1);
+            }
+        }
+        Ok(deleted)
+    }
+
+    pub async fn set_admin_users_status(
+        &self,
+        admin_id: Uuid,
+        target_status: &str,
+    ) -> Result<u64, DbError> {
+        let now_str = Utc::now().to_rfc3339();
+        let res = sqlx::query(
+            "UPDATE users SET status = ?1, updated_at = ?2 WHERE owner_admin_id = ?3 AND status IN ('active', 'disabled', 'on_hold')",
+        )
+        .bind(target_status)
+        .bind(&now_str)
+        .bind(admin_id.to_string())
+        .execute(self.pool())
+        .await?;
+        Ok(res.rows_affected())
+    }
+
+    pub async fn delete_admin_users(&self, admin_id: Uuid) -> Result<u64, DbError> {
+        let res = sqlx::query("DELETE FROM users WHERE owner_admin_id = ?1")
+            .bind(admin_id.to_string())
+            .execute(self.pool())
+            .await?;
+        Ok(res.rows_affected())
+    }
+
+    pub async fn bulk_delete_inbound_groups(&self, ids: &[Uuid]) -> Result<u64, DbError> {
+        let mut count = 0_u64;
+        for id in ids {
+            let res = sqlx::query("DELETE FROM inbound_groups WHERE id = ?1")
+                .bind(id.to_string())
+                .execute(self.pool())
+                .await?;
+            count = count.saturating_add(res.rows_affected());
+        }
+        Ok(count)
     }
 
     pub async fn expire_overdue_inbounds(&self) -> Result<Vec<String>, DbError> {

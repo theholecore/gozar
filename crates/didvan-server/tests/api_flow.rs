@@ -3311,3 +3311,275 @@ async fn g3_sub_rules_formats_apps_templates_branding_and_hwid_flow()
 
     Ok(())
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn g7_rbac_bulk_api_keys_and_resets_flow() -> Result<(), Box<dyn std::error::Error>> {
+    use serde_json::json;
+    let (app, state) = test_app_with_state().await;
+    let (cookie, login) = admin_session(&app).await?;
+    let csrf = login.csrf_token.as_str();
+
+    let key_resp = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "system/api-keys",
+        json!({
+            "name": "G7 Metered Key",
+            "scope": "full_admin",
+            "request_limit": 2,
+            "inherit_permissions": true
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let key_id = key_resp["key"]["id"]
+        .as_str()
+        .ok_or("missing key id")?
+        .to_owned();
+    let raw_token = key_resp["raw_token"]
+        .as_str()
+        .ok_or("missing raw token")?
+        .to_owned();
+
+    for expected in [StatusCode::OK, StatusCode::OK, StatusCode::FORBIDDEN] {
+        let r = app
+            .clone()
+            .oneshot(
+                Request::get("/api/v1/auth/me")
+                    .header("x-api-key", &raw_token)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(r.status(), expected);
+    }
+
+    let patched = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PATCH,
+        &format!("system/api-keys/{key_id}"),
+        json!({ "reset_count": true, "request_limit": 5 }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(patched["request_count"], 0);
+    assert_eq!(patched["request_limit"], 5);
+
+    let rotated = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        &format!("system/api-keys/{key_id}/rotate"),
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    let new_token = rotated["raw_token"]
+        .as_str()
+        .ok_or("missing rotated token")?
+        .to_owned();
+    assert_ne!(new_token, raw_token);
+
+    let after_rot = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/auth/me")
+                .header("x-api-key", &new_token)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(after_rot.status(), StatusCode::OK);
+
+    let preset = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "presets",
+        json!({
+            "name": "G7 Starter",
+            "traffic_limit_gb": 20,
+            "expire_days": 30,
+            "ip_limit": 2,
+            "reset_strategy": "yearly"
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let preset_id = preset["id"]
+        .as_str()
+        .ok_or("missing preset id")?
+        .to_owned();
+
+    let created_users = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "users/bulk-from-template",
+        json!({
+            "preset_id": preset_id,
+            "prefix": "g7_batch_",
+            "count": 3,
+            "start_index": 1
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let arr = created_users
+        .as_array()
+        .ok_or("expected array of created users")?;
+    assert_eq!(arr.len(), 3);
+    let user_ids: Vec<&str> = arr.iter().filter_map(|u| u["id"].as_str()).collect();
+
+    let applied = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "users/bulk-apply-template",
+        json!({
+            "user_ids": user_ids,
+            "preset_id": preset_id,
+            "reset_usage": true
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(applied["updated"], 3);
+
+    let _exp_user = state
+        .db
+        .create_user(
+            "g7_expired_one",
+            None,
+            "expired",
+            1000,
+            Some(chrono::Utc::now() - chrono::Duration::days(2)),
+            None,
+            0,
+            "g7-exp-tok",
+            "none",
+            None,
+        )
+        .await?;
+    let exp_list = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::GET,
+        "users/expired",
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(exp_list.as_array().map(Vec::len), Some(1));
+
+    let exp_del = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::DELETE,
+        "users/expired",
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(exp_del["deleted"], 1);
+
+    let tg_resp = app
+        .clone()
+        .oneshot(
+            Request::put(format!("/api/v1/admins/{}/telegram", login.admin.id))
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"telegram_id":987654321}"#))?,
+        )
+        .await?;
+    assert_eq!(tg_resp.status(), StatusCode::NO_CONTENT);
+    let found_tg = state.db.get_admin_by_telegram_id(987654321).await?;
+    assert_eq!(found_tg.map(|a| a.id), Some(login.admin.id));
+
+    let reseller = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "admins",
+        json!({
+            "username": "g7_reseller",
+            "password": "ResellerPassword123!",
+            "role": "reseller"
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let reseller_id = reseller["id"]
+        .as_str()
+        .ok_or("missing reseller id")?
+        .to_owned();
+
+    let bulk_dis = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "admins/bulk",
+        json!({ "ids": [reseller_id], "action": "disable" }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(bulk_dis["affected"], 1);
+
+    let pk_list = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::GET,
+        &format!("auth/passkeys/admins/{}", login.admin.id),
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(pk_list.as_array().map(Vec::len), Some(0));
+
+    let hold_user = state
+        .db
+        .create_user(
+            "g7_hold_timeout",
+            None,
+            "on_hold",
+            0,
+            None,
+            Some(86_400),
+            0,
+            "g7-hold-tok",
+            "rolling",
+            None,
+        )
+        .await?;
+    let past = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    sqlx::query(
+        "UPDATE users SET on_hold_timeout_at = ?1, on_hold_timeout_action = 'disable' WHERE id = ?2",
+    )
+    .bind(&past)
+    .bind(hold_user.id.to_string())
+    .execute(state.db.pool())
+    .await?;
+    let timed_out = state.db.process_on_hold_timeouts().await?;
+    assert_eq!(timed_out, 1);
+    let updated_hold = state
+        .db
+        .get_user_by_id(hold_user.id)
+        .await?
+        .ok_or("missing hold user")?;
+    assert_eq!(updated_hold.status, "disabled");
+
+    Ok(())
+}

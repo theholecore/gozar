@@ -60,6 +60,8 @@ pub struct AdminView {
     pub used_traffic_bytes: i64,
     #[serde(default)]
     pub lifetime_used_traffic_bytes: i64,
+    #[serde(default)]
+    pub telegram_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1102,6 +1104,18 @@ pub struct ApiKeyView {
     pub scope: String,
     pub last_used_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub request_limit: Option<i64>,
+    #[serde(default)]
+    pub request_count: i64,
+    #[serde(default)]
+    pub inherit_permissions: bool,
+    #[serde(default = "default_true_flag")]
+    pub is_enabled: bool,
+}
+
+fn default_true_flag() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1109,6 +1123,24 @@ pub struct ApiKeyView {
 pub struct CreateApiKeyRequest {
     pub name: String,
     pub scope: String,
+    #[serde(default)]
+    pub request_limit: Option<i64>,
+    #[serde(default)]
+    pub inherit_permissions: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UpdateApiKeyRequest {
+    pub name: Option<String>,
+    pub scope: Option<String>,
+    pub request_limit: Option<i64>,
+    #[serde(default)]
+    pub clear_request_limit: bool,
+    pub inherit_permissions: Option<bool>,
+    pub is_enabled: Option<bool>,
+    #[serde(default)]
+    pub reset_count: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1805,4 +1837,102 @@ pub struct UpsertFullClientTemplateRequest {
     pub content: String,
     #[serde(default)]
     pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct RoleLimits {
+    pub max_users: Option<i32>,
+    pub max_active_users: Option<i32>,
+    pub max_data_limit_gb: Option<i64>,
+    pub min_data_limit_gb: Option<i64>,
+    pub max_expire_days: Option<i32>,
+    pub min_expire_days: Option<i32>,
+    pub allow_unlimited_data: bool,
+    pub allow_unlimited_time: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct RoleFeatures {
+    pub allow_on_hold: bool,
+    pub allow_next_plan: bool,
+    pub allow_sub_branding: bool,
+    pub allow_bulk_create: bool,
+    pub allow_delete_expired: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct RoleAccess {
+    pub allowed_group_ids: Vec<Uuid>,
+    pub allowed_preset_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct RoleHwidSettings {
+    pub enabled: bool,
+    pub forced: bool,
+    pub default_limit: Option<u16>,
+    pub max_limit: Option<u16>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct RolePolicy {
+    pub action_scopes: std::collections::BTreeMap<String, String>,
+    pub limits: RoleLimits,
+    pub features: RoleFeatures,
+    pub access: RoleAccess,
+    pub hwid: RoleHwidSettings,
+    pub disabled_when_limited: bool,
+    pub disconnect_users_when_limited: bool,
+    pub disconnect_users_when_disabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BulkUsersFromTemplateRequest {
+    pub preset_id: Uuid,
+    pub prefix: String,
+    pub count: u16,
+    #[serde(default)]
+    pub start_index: Option<u32>,
+    #[serde(default)]
+    pub owner_admin_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BulkApplyTemplateRequest {
+    pub user_ids: Vec<Uuid>,
+    pub preset_id: Uuid,
+    #[serde(default)]
+    pub reset_usage: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BulkAdminActionRequest {
+    pub ids: Vec<Uuid>,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BulkGroupActionRequest {
+    pub ids: Vec<Uuid>,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UpdateAdminTelegramRequest {
+    pub telegram_id: Option<i64>,
 }

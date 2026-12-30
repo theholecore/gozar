@@ -11,14 +11,30 @@ pub struct AccessProfile {
     pub name: String,
     pub permissions: BTreeMap<String, String>,
     pub admins: Vec<Uuid>,
+    #[serde(default)]
+    pub policy: didvan_shared::RolePolicy,
 }
 impl Database {
     pub async fn access_profiles(&self) -> Result<Vec<AccessProfile>, DbError> {
-        sqlx::query("SELECT id,name,permissions,(SELECT json_group_array(admin_id) FROM operator_profiles WHERE profile_id=p.id) admins FROM access_profiles p ORDER BY name").fetch_all(self.pool()).await?.iter().map(|r|Ok(AccessProfile{
+        sqlx::query("SELECT id,name,permissions,policy_json,(SELECT json_group_array(admin_id) FROM operator_profiles WHERE profile_id=p.id) admins FROM access_profiles p ORDER BY name").fetch_all(self.pool()).await?.iter().map(|r|Ok(AccessProfile{
  id:parse_uuid(r.try_get("id")?)?,name:r.try_get("name")?,
  permissions:serde_json::from_str(r.try_get("permissions")?).map_err(|e|DbError::InvalidData(e.to_string()))?,
  admins:serde_json::from_str(r.try_get("admins")?).map_err(|e|DbError::InvalidData(e.to_string()))?,
+ policy:serde_json::from_str(r.try_get::<String,_>("policy_json").unwrap_or_else(|_|"{}".to_owned()).as_str()).unwrap_or_default(),
  })).collect()
+    }
+
+    pub async fn admin_role_policy(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<didvan_shared::RolePolicy>, DbError> {
+        let raw: Option<String> = sqlx::query_scalar(
+            "SELECT p.policy_json FROM operator_profiles o JOIN access_profiles p ON p.id=o.profile_id WHERE o.admin_id=?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(raw.map(|s| serde_json::from_str(&s).unwrap_or_default()))
     }
 
     pub async fn permission(&self, id: Uuid, section: &str) -> Result<Option<String>, DbError> {
@@ -45,7 +61,13 @@ impl Database {
     pub async fn save_access(&self, profile: &AccessProfile) -> Result<bool, DbError> {
         let mut tx = self.pool().begin().await?;
         let key = profile.id.to_string();
-        sqlx::query("INSERT INTO access_profiles(id,name,permissions) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,permissions=excluded.permissions").bind(&key).bind(profile.name.trim()).bind(serde_json::to_string(&profile.permissions).map_err(|e|DbError::InvalidData(e.to_string()))?).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO access_profiles(id,name,permissions,policy_json) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,permissions=excluded.permissions,policy_json=excluded.policy_json")
+            .bind(&key)
+            .bind(profile.name.trim())
+            .bind(serde_json::to_string(&profile.permissions).map_err(|e|DbError::InvalidData(e.to_string()))?)
+            .bind(serde_json::to_string(&profile.policy).map_err(|e|DbError::InvalidData(e.to_string()))?)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query("DELETE FROM operator_profiles WHERE profile_id=?")
             .bind(&key)
             .execute(&mut *tx)

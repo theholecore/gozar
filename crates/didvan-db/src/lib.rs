@@ -55,6 +55,7 @@ pub struct AdminRecord {
     pub updated_at: DateTime<Utc>,
     pub used_traffic_bytes: i64,
     pub lifetime_used_traffic_bytes: i64,
+    pub telegram_id: Option<i64>,
 }
 
 impl From<&AdminRecord> for AdminView {
@@ -69,6 +70,7 @@ impl From<&AdminRecord> for AdminView {
             created_at: value.created_at,
             used_traffic_bytes: value.used_traffic_bytes,
             lifetime_used_traffic_bytes: value.lifetime_used_traffic_bytes,
+            telegram_id: value.telegram_id,
         }
     }
 }
@@ -459,6 +461,7 @@ impl Database {
             updated_at: now,
             used_traffic_bytes: 0,
             lifetime_used_traffic_bytes: 0,
+            telegram_id: None,
         })
     }
 
@@ -469,7 +472,7 @@ impl Database {
         let row = sqlx::query(
             "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
              recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
-             used_traffic_bytes, lifetime_used_traffic_bytes \
+             used_traffic_bytes, lifetime_used_traffic_bytes, telegram_id \
              FROM admins WHERE username = ?1",
         )
         .bind(username)
@@ -483,7 +486,7 @@ impl Database {
         let row = sqlx::query(
             "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
              recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
-             used_traffic_bytes, lifetime_used_traffic_bytes \
+             used_traffic_bytes, lifetime_used_traffic_bytes, telegram_id \
              FROM admins WHERE id = ?1",
         )
         .bind(id.to_string())
@@ -493,11 +496,54 @@ impl Database {
         row.map(|r| parse_admin_row(&r)).transpose()
     }
 
+    pub async fn get_admin_by_telegram_id(
+        &self,
+        telegram_id: i64,
+    ) -> Result<Option<AdminRecord>, DbError> {
+        let row = sqlx::query(
+            "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
+             recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
+             used_traffic_bytes, lifetime_used_traffic_bytes, telegram_id \
+             FROM admins WHERE telegram_id = ?1",
+        )
+        .bind(telegram_id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        row.map(|r| parse_admin_row(&r)).transpose()
+    }
+
+    pub async fn set_admin_telegram_id(
+        &self,
+        id: Uuid,
+        telegram_id: Option<i64>,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query("UPDATE admins SET telegram_id = ?1, updated_at = ?2 WHERE id = ?3")
+            .bind(telegram_id)
+            .bind(Utc::now().to_rfc3339())
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(res.rows_affected() > 0)
+    }
+
+    pub async fn set_admin_active(&self, id: Uuid, is_active: bool) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE admins SET is_active = ?1, updated_at = ?2 WHERE id = ?3 AND role <> 'super_admin'",
+        )
+        .bind(i64::from(is_active))
+        .bind(Utc::now().to_rfc3339())
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(res.rows_affected() > 0)
+    }
+
     pub async fn list_admins(&self) -> Result<Vec<AdminRecord>, DbError> {
         let rows = sqlx::query(
             "SELECT id, username, password_hash, role, totp_secret_enc, totp_enabled, \
              recovery_codes_enc, is_active, last_login_at, created_at, updated_at, \
-             used_traffic_bytes, lifetime_used_traffic_bytes \
+             used_traffic_bytes, lifetime_used_traffic_bytes, telegram_id \
              FROM admins ORDER BY created_at ASC",
         )
         .fetch_all(&self.pool)
@@ -791,6 +837,7 @@ fn parse_admin_row(row: &sqlx::sqlite::SqliteRow) -> Result<AdminRecord, DbError
         updated_at: parse_dt(&updated_str)?,
         used_traffic_bytes: row.try_get("used_traffic_bytes").unwrap_or(0),
         lifetime_used_traffic_bytes: row.try_get("lifetime_used_traffic_bytes").unwrap_or(0),
+        telegram_id: row.try_get("telegram_id").ok().flatten(),
     })
 }
 

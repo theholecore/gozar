@@ -1,4 +1,5 @@
 import { AdminUsageDrawer } from "@/components/analytics-panels";
+import { AdminTelegramAndBulkCard } from "@/components/g7-panels";
 import {OperatorAccess} from "@/components/management";
 import { useI18n } from "@/lib/i18n";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -348,11 +349,6 @@ export function SecurityPage({
             </table>
           </div>
         </Card>
-        <AdminUsageDrawer
-        admin={usageAdmin}
-        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
-        onClose={() => setUsageAdmin(null)}
-      />
     </motion.div>
 
       <motion.div variants={STAGGER_ITEM}>
@@ -410,12 +406,18 @@ export function SecurityPage({
             </div>
           )}
         </Card>
-        <AdminUsageDrawer
-        admin={usageAdmin}
-        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
-        onClose={() => setUsageAdmin(null)}
-      />
     </motion.div>
+
+      <motion.div variants={STAGGER_ITEM}>
+        <AdminTelegramAndBulkCard
+          admins={admins ?? []}
+          canBulk={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
+          onUpdated={() => {
+            void refetchAdmins();
+            void refetchAudit();
+          }}
+        />
+      </motion.div>
 
       <motion.div variants={STAGGER_ITEM}>
         <Card className="p-5 space-y-3">
@@ -445,11 +447,6 @@ export function SecurityPage({
             </table>
           </div>
         </Card>
-        <AdminUsageDrawer
-        admin={usageAdmin}
-        canReset={currentAdmin.role === "admin" || currentAdmin.role === "super_admin"}
-        onClose={() => setUsageAdmin(null)}
-      />
     </motion.div>
 
       <Drawer.Root open={totpDrawerOpen} onOpenChange={setTotpDrawerOpen} direction="right">

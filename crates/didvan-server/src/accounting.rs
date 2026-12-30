@@ -454,6 +454,10 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                     Ok(count) => sync_inbounds |= count > 0,
                     Err(err) => tracing::warn!(%err, "traffic reset failed"),
                 }
+                match db.process_on_hold_timeouts().await {
+                    Ok(count) => sync_inbounds |= count > 0,
+                    Err(err) => tracing::warn!(%err, "on-hold timeout processing failed"),
+                }
                 match db.expire_overdue_users().await {
                     Ok(expired_users) => {
                         for username in expired_users {

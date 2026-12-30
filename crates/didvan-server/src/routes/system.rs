@@ -52,6 +52,14 @@ pub async fn create_api_key(
         return Err(ApiError::BadRequest("invalid API key scope".to_owned()));
     }
 
+    if let Some(lim) = req.request_limit
+        && lim <= 0
+    {
+        return Err(ApiError::BadRequest(
+            "request_limit must be positive".to_owned(),
+        ));
+    }
+
     let raw_secret = password::generate_token();
     let raw_token = format!("dv_live_{raw_secret}");
     let prefix = raw_token.chars().take(14).collect::<String>();
@@ -59,7 +67,15 @@ pub async fn create_api_key(
 
     let key = state
         .db
-        .create_api_key(&req.name, &prefix, &hash, &req.scope, Some(auth.admin.id))
+        .create_api_key_with_options(
+            &req.name,
+            &prefix,
+            &hash,
+            &req.scope,
+            Some(auth.admin.id),
+            req.request_limit,
+            req.inherit_permissions,
+        )
         .await?;
     Ok((
         StatusCode::CREATED,
@@ -363,6 +379,19 @@ pub async fn openapi_spec() -> Json<Value> {
         ("/api/v1/system/tls/issue", json!({ "post": { "summary": "Issue or renew panel TLS/ACME certificate" } })),
         ("/api/v1/system/restart", json!({ "post": { "summary": "Trigger graceful panel restart" } })),
         ("/api/v1/system/api-keys", json!({ "get": { "summary": "List API keys" }, "post": { "summary": "Generate scoped API key" } })),
+        ("/api/v1/system/api-keys/{id}", json!({ "patch": { "summary": "Update API key settings, limits, or enabled state" }, "delete": { "summary": "Revoke API key" } })),
+        ("/api/v1/system/api-keys/{id}/rotate", json!({ "post": { "summary": "Rotate API key secret and reset counter" } })),
+        ("/api/v1/users/bulk-from-template", json!({ "post": { "summary": "Create multiple users from a plan preset" } })),
+        ("/api/v1/users/bulk-apply-template", json!({ "post": { "summary": "Apply a plan preset to multiple users" } })),
+        ("/api/v1/users/expired", json!({ "get": { "summary": "List expired users" }, "delete": { "summary": "Purge expired users" } })),
+        ("/api/v1/admins/{id}/users/disable", json!({ "post": { "summary": "Disable all users owned by an admin" } })),
+        ("/api/v1/admins/{id}/users/activate", json!({ "post": { "summary": "Activate all users owned by an admin" } })),
+        ("/api/v1/admins/{id}/users", json!({ "delete": { "summary": "Delete all users owned by an admin" } })),
+        ("/api/v1/admins/{id}/telegram", json!({ "put": { "summary": "Bind or clear an admin Telegram ID" } })),
+        ("/api/v1/admins/bulk", json!({ "post": { "summary": "Bulk enable, disable, reset usage, or delete admins" } })),
+        ("/api/v1/inbound-groups/bulk", json!({ "post": { "summary": "Bulk actions on inbound groups" } })),
+        ("/api/v1/auth/passkeys/admins/{admin_id}", json!({ "get": { "summary": "List passkeys for a specific admin (SuperAdmin)" } })),
+        ("/api/v1/auth/passkeys/admins/{admin_id}/{passkey_id}", json!({ "delete": { "summary": "Revoke a passkey for a specific admin (SuperAdmin)" } })),
         ("/api/v1/system/backups", json!({ "get": { "summary": "List encrypted backups" }, "post": { "summary": "Create encrypted snapshot" } })),
         ("/api/v1/system/backups/schedule", json!({ "get": { "summary": "Get automated backup schedule" }, "put": { "summary": "Update automated backup schedule" } })),
         ("/api/v1/system/backups/restore", json!({ "post": { "summary": "Restore encrypted backup snapshot" } })),

@@ -118,6 +118,7 @@ export interface AdminView {
   created_at: string;
   used_traffic_bytes?: number;
   lifetime_used_traffic_bytes?: number;
+  telegram_id?: number | null;
 }
 
 export interface AuthStatusResponse {
@@ -1114,6 +1115,10 @@ export interface ApiKeyView {
   scope: string;
   last_used_at: string | null;
   created_at: string;
+  request_limit?: number | null;
+  request_count?: number;
+  inherit_permissions?: boolean;
+  is_enabled?: boolean;
 }
 
 export interface CreateApiKeyResponse {
@@ -1256,10 +1261,39 @@ export const systemApi = {
     }),
   restartPanel: () => apiFetch<PanelRestartResponse>("/system/restart", { method: "POST" }),
   listApiKeys: () => apiFetch<ApiKeyView[]>("/system/api-keys"),
-  createApiKey: (name: string, scope: string) =>
+  createApiKey: (
+    name: string,
+    scope: string,
+    options?: { request_limit?: number | null; inherit_permissions?: boolean },
+  ) =>
     apiFetch<CreateApiKeyResponse>("/system/api-keys", {
       method: "POST",
-      body: JSON.stringify({ name, scope }),
+      body: JSON.stringify({
+        name,
+        scope,
+        request_limit: options?.request_limit ?? null,
+        inherit_permissions: options?.inherit_permissions ?? false,
+      }),
+    }),
+  updateApiKey: (
+    id: string,
+    req: {
+      name?: string;
+      scope?: string;
+      request_limit?: number | null;
+      clear_request_limit?: boolean;
+      inherit_permissions?: boolean;
+      is_enabled?: boolean;
+      reset_count?: boolean;
+    },
+  ) =>
+    apiFetch<ApiKeyView>(`/system/api-keys/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(req),
+    }),
+  rotateApiKey: (id: string) =>
+    apiFetch<CreateApiKeyResponse>(`/system/api-keys/${id}/rotate`, {
+      method: "POST",
     }),
   deleteApiKey: (id: string) => apiFetch<void>(`/system/api-keys/${id}`, { method: "DELETE" }),
   listBackups: () => apiFetch<BackupSnapshotRecord[]>("/system/backups"),
@@ -1711,4 +1745,63 @@ export const subParityApi = {
     }
     return (await resp.json()) as SubApplicationConfig[];
   },
+};
+
+export const rbacBulkApi = {
+  bulkUsersFromTemplate: (req: {
+    preset_id: string;
+    prefix: string;
+    count: number;
+    start_index?: number;
+    owner_admin_id?: string | null;
+  }) =>
+    apiFetch<UserRecord[]>("/users/bulk-from-template", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  bulkApplyTemplate: (req: {
+    user_ids: string[];
+    preset_id: string;
+    reset_usage: boolean;
+  }) =>
+    apiFetch<{ updated: number }>("/users/bulk-apply-template", {
+      method: "POST",
+      body: JSON.stringify(req),
+    }),
+  listExpiredUsers: () => apiFetch<UserRecord[]>("/users/expired"),
+  deleteExpiredUsers: () =>
+    apiFetch<{ deleted: number }>("/users/expired", { method: "DELETE" }),
+  disableAdminUsers: (adminId: string) =>
+    apiFetch<{ affected: number }>(`/admins/${adminId}/users/disable`, {
+      method: "POST",
+    }),
+  activateAdminUsers: (adminId: string) =>
+    apiFetch<{ affected: number }>(`/admins/${adminId}/users/activate`, {
+      method: "POST",
+    }),
+  deleteAdminUsers: (adminId: string) =>
+    apiFetch<{ deleted: number }>(`/admins/${adminId}/users`, {
+      method: "DELETE",
+    }),
+  updateAdminTelegram: (adminId: string, telegramId: number | null) =>
+    apiFetch<void>(`/admins/${adminId}/telegram`, {
+      method: "PUT",
+      body: JSON.stringify({ telegram_id: telegramId }),
+    }),
+  bulkAdminAction: (ids: string[], action: "enable" | "disable" | "reset_usage" | "delete") =>
+    apiFetch<{ affected: number }>("/admins/bulk", {
+      method: "POST",
+      body: JSON.stringify({ ids, action }),
+    }),
+  bulkGroupAction: (ids: string[], action: "delete") =>
+    apiFetch<{ affected: number }>("/inbound-groups/bulk", {
+      method: "POST",
+      body: JSON.stringify({ ids, action }),
+    }),
+  listAdminPasskeys: (adminId: string) =>
+    apiFetch<PasskeyCredentialView[]>(`/auth/passkeys/admins/${adminId}`),
+  deleteAdminPasskey: (adminId: string, passkeyId: string) =>
+    apiFetch<void>(`/auth/passkeys/admins/${adminId}/${passkeyId}`, {
+      method: "DELETE",
+    }),
 };

@@ -11,6 +11,7 @@ pub mod ops;
 mod payload;
 pub mod proxy;
 pub mod quality_control;
+pub mod rbac_bulk;
 mod resilience;
 pub mod smart_routing;
 pub mod sub_parity;
@@ -24,7 +25,7 @@ mod workers;
 pub mod zurvan;
 
 use axum::Router;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, patch, post, put};
 
 use crate::state::AppState;
 use crate::telemetry::ws_handler;
@@ -47,6 +48,14 @@ pub fn api_router() -> Router<AppState> {
             get(auth::list_passkeys).post(auth::create_passkey),
         )
         .route("/auth/passkeys/{id}", delete(auth::delete_passkey))
+        .route(
+            "/auth/passkeys/admins/{admin_id}",
+            get(rbac_bulk::list_admin_passkeys),
+        )
+        .route(
+            "/auth/passkeys/admins/{admin_id}/{passkey_id}",
+            delete(rbac_bulk::delete_admin_passkey),
+        )
         .route(
             "/auth/passkeys/register/start",
             post(auth::passkey_register_start),
@@ -85,7 +94,21 @@ pub fn api_router() -> Router<AppState> {
             get(management::plans).put(management::assign),
         )
         .route("/admins", get(auth::list_admins).post(auth::create_admin))
+        .route("/admins/bulk", post(rbac_bulk::bulk_admin_action))
         .route("/admins/{id}", delete(auth::delete_admin))
+        .route("/admins/{id}/telegram", put(rbac_bulk::update_admin_telegram))
+        .route(
+            "/admins/{id}/users",
+            delete(rbac_bulk::delete_admin_users),
+        )
+        .route(
+            "/admins/{id}/users/disable",
+            post(rbac_bulk::disable_admin_users),
+        )
+        .route(
+            "/admins/{id}/users/activate",
+            post(rbac_bulk::activate_admin_users),
+        )
         .route("/admins/{id}/usage", get(analytics::admin_usage))
         .route("/admins/{id}/reset-usage", post(analytics::reset_admin_usage))
         .route(
@@ -129,6 +152,7 @@ pub fn api_router() -> Router<AppState> {
             "/inbound-groups",
             get(proxy::list_inbound_groups).post(proxy::create_inbound_group),
         )
+        .route("/inbound-groups/bulk", post(rbac_bulk::bulk_group_action))
         .route(
             "/inbound-groups/{id}",
             put(proxy::update_inbound_group).delete(proxy::delete_inbound_group),
@@ -206,6 +230,18 @@ pub fn api_router() -> Router<AppState> {
         .route("/users/{id}/traffic", get(ops::user_traffic_history))
         .route("/users/{id}/online-ips", get(analytics::user_online_ips))
         .route("/users/bulk", post(ops::bulk_user_action))
+        .route(
+            "/users/bulk-from-template",
+            post(rbac_bulk::bulk_users_from_template),
+        )
+        .route(
+            "/users/bulk-apply-template",
+            post(rbac_bulk::bulk_apply_template),
+        )
+        .route(
+            "/users/expired",
+            get(rbac_bulk::list_expired_users).delete(rbac_bulk::delete_expired_users),
+        )
         .route("/stats/users/counts", get(analytics::user_count_series))
         .route(
             "/routing/smart-iran",
@@ -356,7 +392,14 @@ pub fn api_router() -> Router<AppState> {
             "/system/api-keys",
             get(system::list_api_keys).post(system::create_api_key),
         )
-        .route("/system/api-keys/{id}", delete(system::delete_api_key))
+        .route(
+            "/system/api-keys/{id}",
+            patch(rbac_bulk::update_api_key).delete(system::delete_api_key),
+        )
+        .route(
+            "/system/api-keys/{id}/rotate",
+            post(rbac_bulk::rotate_api_key),
+        )
         .route(
             "/system/backups",
             get(system::list_backups).post(system::create_backup),

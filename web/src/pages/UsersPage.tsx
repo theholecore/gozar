@@ -3,6 +3,7 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { ClientTargets, useFleet } from "@/components/fleet";
 import { SubscriptionActivity } from "@/components/subscription-activity";
 import { UserOnlineIpsSection } from "@/components/analytics-panels";
+import { UsersBulkToolsBar } from "@/components/g7-panels";
 import { TrafficRollupChart } from "@/components/traffic-rollup-chart";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -581,6 +582,10 @@ export function UsersPage() {
       </motion.div>
 
       <InlineAlert message={errorMsg} onDismiss={() => setErrorMsg(null)} />
+
+      <motion.div variants={STAGGER_ITEM}>
+        <UsersBulkToolsBar presets={presets ?? []} onCompleted={() => void refetch()} />
+      </motion.div>
 
       <motion.div variants={STAGGER_ITEM} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
         <button
