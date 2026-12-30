@@ -3,6 +3,10 @@ services:
     build: .
     container_name: didvan-server
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 524288
     ports:
       - "8443:8443"
     environment:

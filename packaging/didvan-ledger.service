@@ -13,6 +13,7 @@ StateDirectory=didvan-ledger
 StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=5
+LimitNOFILE=65536
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

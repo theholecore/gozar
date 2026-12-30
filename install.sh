@@ -437,6 +437,7 @@ EnvironmentFile=-${ENV_FILE}
 StateDirectory=didvan
 Restart=always
 RestartSec=3
+LimitNOFILE=65536
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

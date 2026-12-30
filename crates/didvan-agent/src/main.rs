@@ -77,6 +77,34 @@ fn retryable(err: &reqwest::Error) -> bool {
     err.is_connect() || err.is_timeout() || err.status().is_some_and(|s| s.is_server_error())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AcceptAction {
+    RetryNow,
+    Backoff,
+    Fatal,
+}
+
+fn classify_accept_error(err: &std::io::Error) -> AcceptAction {
+    use std::io::ErrorKind;
+    if matches!(err.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported)
+        || matches!(err.raw_os_error(), Some(9))
+    {
+        return AcceptAction::Fatal;
+    }
+    match err.kind() {
+        ErrorKind::ConnectionAborted
+        | ErrorKind::ConnectionReset
+        | ErrorKind::BrokenPipe
+        | ErrorKind::Interrupted
+        | ErrorKind::WouldBlock
+        | ErrorKind::TimedOut
+        | ErrorKind::NetworkUnreachable
+        | ErrorKind::HostUnreachable
+        | ErrorKind::NetworkDown => AcceptAction::RetryNow,
+        _ => AcceptAction::Backoff,
+    }
+}
+
 fn readiness() -> tokio::sync::watch::Sender<Option<std::time::Instant>> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let (tx, mut rx) = tokio::sync::watch::channel::<Option<std::time::Instant>>(None);
@@ -88,7 +116,32 @@ fn readiness() -> tokio::sync::watch::Sender<Option<std::time::Instant>> {
             let listener = tokio::net::TcpListener::bind("0.0.0.0:19090")
                 .await
                 .unwrap_or_else(|_| std::process::exit(1));
-            while let Ok((mut client, _)) = listener.accept().await {
+            let mut backoff = Duration::from_millis(10);
+            let mut last_warn: Option<std::time::Instant> = None;
+            loop {
+                let mut client = match listener.accept().await {
+                    Ok((client, _)) => {
+                        backoff = Duration::from_millis(10);
+                        client
+                    }
+                    Err(err) => match classify_accept_error(&err) {
+                        AcceptAction::RetryNow => continue,
+                        AcceptAction::Backoff => {
+                            let now = std::time::Instant::now();
+                            if last_warn.is_none_or(|prev| now.saturating_duration_since(prev) >= Duration::from_secs(5)) {
+                                warn!(error = %err, backoff_ms = backoff.as_millis(), "readiness accept error, backing off");
+                                last_warn = Some(now);
+                            }
+                            tokio::time::sleep(backoff).await;
+                            backoff = backoff.saturating_mul(2).min(Duration::from_millis(250));
+                            continue;
+                        }
+                        AcceptAction::Fatal => {
+                            tracing::error!(error = %err, "fatal readiness accept error");
+                            break;
+                        }
+                    },
+                };
                 let mut buf = [0; 512];
                 if !matches!(tokio::time::timeout(Duration::from_secs(1),client.read(&mut buf)).await,Ok(Ok(n)) if buf[..n].starts_with(b"GET /health HTTP/"))
                 {
@@ -357,4 +410,15 @@ fn rejects_unsafe_controller_lists() {
 fn rejects_missing_private_controller_ca() {
     assert!(controller_client(Some(std::path::Path::new("/missing/test-ca.pem"))).is_err());
     assert!(controller_client(None).is_ok());
+}
+
+#[test]
+fn classifies_readiness_accept_errors() {
+    use std::io::{Error, ErrorKind};
+    assert_eq!(classify_accept_error(&Error::from_raw_os_error(24)), AcceptAction::Backoff);
+    assert_eq!(classify_accept_error(&Error::from_raw_os_error(23)), AcceptAction::Backoff);
+    assert_eq!(classify_accept_error(&Error::from(ErrorKind::ConnectionAborted)), AcceptAction::RetryNow);
+    assert_eq!(classify_accept_error(&Error::from(ErrorKind::ConnectionReset)), AcceptAction::RetryNow);
+    assert_eq!(classify_accept_error(&Error::from_raw_os_error(9)), AcceptAction::Fatal);
+    assert_eq!(classify_accept_error(&Error::from(ErrorKind::InvalidInput)), AcceptAction::Fatal);
 }

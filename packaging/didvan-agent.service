@@ -10,6 +10,7 @@ Environment=DIDVAN_CONTROLLER_URL=https://controller.example.com:8443
 Environment=DIDVAN_NODE_NAME=edge-01
 Restart=always
 RestartSec=5
+LimitNOFILE=65536
 NoNewPrivileges=true
 
 [Install]

@@ -3,6 +3,10 @@ services:
     image: ghcr.io/zurvan-core/didvan:rustops
     pull_policy: always
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 524288
     ports:
       - "127.0.0.1:${DIDVAN_HOST_PORT:-8443}:8443"
     volumes:
