@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_VERSION="0.5.0"
 ENV_FILE="/etc/didvan/didvan.env"
 SERVICE_NAME="didvan.service"
+BACKUP_SERVICE="didvan-backup.service"
 SERVER_BIN="/usr/local/bin/didvan-server"
 ZURVAN_BIN="/usr/local/bin/zurvan"
 INSTALL_URL="https://raw.githubusercontent.com/Zurvan-Core/Didvan/master/install.sh"
@@ -37,8 +39,8 @@ detect_ip() {
 print_banner() {
   printf "\n"
   printf "%s%s  ╔══════════════════════════════════════════════════════╗%s\n" "$C_BLUE" "$C_BOLD" "$C_RESET"
-  printf "%s%s  ║%s  %s◈ DIDVAN%s  %sControl Plane for Zurvan Core%s             %s%s║%s\n" \
-    "$C_BLUE" "$C_BOLD" "$C_RESET" "$C_WHITE$C_BOLD" "$C_RESET" "$C_GREY" "$C_RESET" "$C_BLUE" "$C_BOLD" "$C_RESET"
+  printf "%s%s  ║%s  %s◈ DIDVAN%s  %sControl Plane CLI v%s%s                  %s%s║%s\n" \
+    "$C_BLUE" "$C_BOLD" "$C_RESET" "$C_WHITE$C_BOLD" "$C_RESET" "$C_GREY" "$SCRIPT_VERSION" "$C_RESET" "$C_BLUE" "$C_BOLD" "$C_RESET"
   printf "%s%s  ╚══════════════════════════════════════════════════════╝%s\n" "$C_BLUE" "$C_BOLD" "$C_RESET"
 }
 
@@ -126,6 +128,152 @@ cmd_reset_pass() {
   printf "  %sPassword:%s %s%s%s\n\n" "$C_GREY" "$C_RESET" "$C_ORANGE$C_BOLD" "$new_pass" "$C_RESET"
 }
 
+cmd_generate_temp_key() {
+  local db_url key
+  db_url="$(read_env_val DIDVAN_DATABASE_URL 'sqlite:///var/lib/didvan/didvan.db')"
+  key="$("$SERVER_BIN" --database-url "$db_url" --generate-temp-key)"
+  printf "\n"
+  printf "  %s✓ 5-Minute Single-Use Setup/Reset Key%s\n" "$C_BLUE$C_BOLD" "$C_RESET"
+  printf "  %sTemp Key:%s %s%s%s\n\n" "$C_GREY" "$C_RESET" "$C_ORANGE$C_BOLD" "$key" "$C_RESET"
+}
+
+cmd_edit_env() {
+  local editor="${EDITOR:-nano}"
+  if ! command -v "$editor" >/dev/null 2>&1; then
+    editor="vi"
+  fi
+  "$editor" "$ENV_FILE"
+  printf "  %s!%s Restart didvan service to apply env changes? [Y/n]: " "$C_BLUE$C_BOLD" "$C_RESET"
+  read -r ans
+  case "${ans:-y}" in
+    y|Y|yes|YES) cmd_restart ;;
+  esac
+}
+
+cmd_backup_service() {
+  local action="${1:-status}"
+  case "$action" in
+    start|stop|restart|status|enable|disable)
+      systemctl "$action" "$BACKUP_SERVICE"
+      ;;
+    logs)
+      journalctl -u "$BACKUP_SERVICE" -n 60 -f --no-pager
+      ;;
+    *)
+      printf "Usage: didvan backup-service [status|start|stop|restart|enable|disable|logs]\n"
+      exit 1
+      ;;
+  esac
+}
+
+cmd_restore() {
+  local mode="normal"
+  local archive=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --check) mode="check" ;;
+      --fresh) mode="fresh" ;;
+      *) archive="$1" ;;
+    esac
+    shift
+  done
+  if [ -z "$archive" ] || [ ! -f "$archive" ]; then
+    printf "Usage: didvan restore [--check|--fresh] <backup-file.tar.gz|didvan.db>\n"
+    exit 1
+  fi
+  if [ "$mode" = "check" ]; then
+    if [[ "$archive" == *.tar.gz ]] || [[ "$archive" == *.tgz ]]; then
+      tar -tzf "$archive" >/dev/null
+      printf "  %s✓%s Archive integrity verified: %s\n" "$C_BLUE$C_BOLD" "$C_RESET" "$archive"
+    else
+      if command -v sqlite3 >/dev/null 2>&1; then
+        sqlite3 "$archive" "PRAGMA integrity_check;"
+      else
+        test -s "$archive"
+      fi
+      printf "  %s✓%s Backup file readable: %s\n" "$C_BLUE$C_BOLD" "$C_RESET" "$archive"
+    fi
+    return 0
+  fi
+  local db_url db_path
+  db_url="$(read_env_val DIDVAN_DATABASE_URL 'sqlite:///var/lib/didvan/didvan.db')"
+  db_path="${db_url#sqlite://}"
+  if [ "$mode" = "fresh" ]; then
+    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+    rm -f "${db_path}" "${db_path}-wal" "${db_path}-shm"
+  fi
+  if [[ "$archive" == *.tar.gz ]] || [[ "$archive" == *.tgz ]]; then
+    tar -xzf "$archive" -C /
+  else
+    mkdir -p "$(dirname "$db_path")"
+    cp -f "$archive" "$db_path"
+  fi
+  systemctl start "$SERVICE_NAME" 2>/dev/null || true
+  printf "  %s✓%s Restore (%s) completed from %s\n" "$C_BLUE$C_BOLD" "$C_RESET" "$mode" "$archive"
+}
+
+cmd_completion() {
+  local shell_kind="${1:-bash}"
+  case "$shell_kind" in
+    bash)
+      cat <<'EOF'
+_didvan_completions() {
+  local cur="${COMP_WORDS[COMP_CWORD]}"
+  COMPREPLY=( $(compgen -W "status start stop restart logs info reset-pass generate-temp-key edit-env backup-service restore tui completion version-script update uninstall" -- "$cur") )
+}
+complete -F _didvan_completions didvan
+EOF
+      ;;
+    zsh)
+      cat <<'EOF'
+_didvan() {
+  local -a cmds
+  cmds=(status start stop restart logs info reset-pass generate-temp-key edit-env backup-service restore tui completion version-script update uninstall)
+  _describe 'command' cmds
+}
+compdef _didvan didvan
+EOF
+      ;;
+    *)
+      printf "Usage: didvan completion [bash|zsh]\n"
+      exit 1
+      ;;
+  esac
+}
+
+cmd_tui() {
+  if command -v whiptail >/dev/null 2>&1; then
+    local choice
+    choice="$(whiptail --title "Didvan Control Plane v${SCRIPT_VERSION}" --menu "Select an action:" 20 64 11 \
+      "status" "Show panel and Zurvan status" \
+      "start" "Start Didvan service" \
+      "stop" "Stop Didvan service" \
+      "restart" "Restart Didvan service" \
+      "logs" "Stream live systemd logs" \
+      "reset-pass" "Reset SuperAdmin password" \
+      "generate-temp-key" "Generate 5-minute temp setup/reset key" \
+      "edit-env" "Edit /etc/didvan/didvan.env" \
+      "backup-service" "Inspect backup service status" \
+      "update" "Update Didvan & Zurvan binaries" \
+      "exit" "Exit TUI" 3>&1 1>&2 2>&3 || echo "exit")"
+    case "$choice" in
+      status) cmd_status ;;
+      start) cmd_start ;;
+      stop) cmd_stop ;;
+      restart) cmd_restart ;;
+      logs) cmd_logs ;;
+      reset-pass) cmd_reset_pass ;;
+      generate-temp-key) cmd_generate_temp_key ;;
+      edit-env) cmd_edit_env ;;
+      backup-service) cmd_backup_service status ;;
+      update) cmd_update ;;
+      *) exit 0 ;;
+    esac
+  else
+    cmd_menu
+  fi
+}
+
 cmd_update() {
   printf "  %s↻%s Fetching latest Didvan & Zurvan releases...\n" "$C_BLUE$C_BOLD" "$C_RESET"
   bash <(curl -fsSL "$INSTALL_URL")
@@ -150,12 +298,13 @@ cmd_uninstall() {
 
 cmd_menu() {
   cmd_status
-  printf "  %s1)%s Start Panel          %s5)%s Live Logs\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
-  printf "  %s2)%s Stop Panel           %s6)%s Reset Admin Password\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
-  printf "  %s3)%s Restart Panel        %s7)%s Update Binaries\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
-  printf "  %s4)%s Refresh Status       %s8)%s Uninstall\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_ORANGE$C_BOLD" "$C_RESET"
+  printf "  %s1)%s Start Panel          %s6)%s Reset Admin Password\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
+  printf "  %s2)%s Stop Panel           %s7)%s Generate Temp Key (5m)\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
+  printf "  %s3)%s Restart Panel        %s8)%s Edit Env File\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
+  printf "  %s4)%s Refresh Status       %s9)%s Update Binaries\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_BLUE$C_BOLD" "$C_RESET"
+  printf "  %s5)%s Live Logs           %s10)%s Uninstall\n" "$C_BLUE$C_BOLD" "$C_RESET" "$C_ORANGE$C_BOLD" "$C_RESET"
   printf "  %s0)%s Exit\n\n" "$C_GREY" "$C_RESET"
-  printf "  %sSelect an option [0-8]:%s " "$C_WHITE$C_BOLD" "$C_RESET"
+  printf "  %sSelect an option [0-10]:%s " "$C_WHITE$C_BOLD" "$C_RESET"
   read -r choice
   case "${choice:-0}" in
     1) cmd_start ;;
@@ -164,8 +313,10 @@ cmd_menu() {
     4) cmd_status ;;
     5) cmd_logs ;;
     6) cmd_reset_pass ;;
-    7) cmd_update ;;
-    8) cmd_uninstall ;;
+    7) cmd_generate_temp_key ;;
+    8) cmd_edit_env ;;
+    9) cmd_update ;;
+    10) cmd_uninstall ;;
     0) exit 0 ;;
     *) printf "  %sInvalid choice.%s\n" "$C_ORANGE" "$C_RESET" ;;
   esac
@@ -173,16 +324,23 @@ cmd_menu() {
 
 case "${1:-menu}" in
   menu|"") cmd_menu ;;
+  tui) cmd_tui ;;
   status|info) cmd_status ;;
   start) cmd_start ;;
   stop) cmd_stop ;;
   restart) cmd_restart ;;
   logs) cmd_logs ;;
   reset-pass|reset-password) cmd_reset_pass ;;
+  generate-temp-key) cmd_generate_temp_key ;;
+  edit-env) cmd_edit_env ;;
+  backup-service) shift; cmd_backup_service "$@" ;;
+  restore) shift; cmd_restore "$@" ;;
+  completion) shift; cmd_completion "$@" ;;
+  version-script) echo "didvan-cli ${SCRIPT_VERSION}" ;;
   update) cmd_update ;;
   uninstall) cmd_uninstall ;;
   *)
-    printf "Usage: didvan [status|start|stop|restart|logs|info|reset-pass|update|uninstall]\n"
+    printf "Usage: didvan [tui|status|start|stop|restart|logs|info|reset-pass|generate-temp-key|edit-env|backup-service|restore|completion|version-script|update|uninstall]\n"
     exit 1
     ;;
 esac

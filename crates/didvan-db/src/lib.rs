@@ -6,6 +6,7 @@ pub mod fleet;
 pub mod hosts;
 pub mod management;
 pub mod ops;
+pub mod ops_parity;
 pub mod proxy;
 pub mod rating;
 mod snapshot;

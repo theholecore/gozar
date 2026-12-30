@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { NodeControls, useControls } from "@/components/node-controls";
+import { NodeCommandsAndHealthPanel } from "@/components/node-commands-panel";
 import { ConfirmAction } from "@/components/confirm-action";
 import { NodeAssignments, useFleet } from "@/components/fleet";
 import { CopyableField } from "@/components/ui/origin-inputs";
@@ -851,6 +852,9 @@ export function NodesPage() {
         </Card>
       </motion.div>
 
+      <motion.div variants={STAGGER_ITEM}>
+        <NodeCommandsAndHealthPanel nodes={nodes ?? []} />
+      </motion.div>
       {connectNode && (
         <Dialog.Root
           open

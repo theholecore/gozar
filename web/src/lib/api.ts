@@ -1210,6 +1210,9 @@ export interface BackupScheduleView {
   s3_endpoint: string;
   s3_bucket: string;
   has_s3_credentials: boolean;
+  telegram_chat_id?: string;
+  telegram_proxy_url?: string;
+  has_telegram_token?: boolean;
   last_run_at: string | null;
   last_status: string;
   updated_at: string;
@@ -1224,6 +1227,9 @@ export interface UpdateBackupScheduleRequest {
   s3_bucket: string;
   s3_access_key?: string | null;
   s3_secret_key?: string | null;
+  telegram_bot_token?: string | null;
+  telegram_chat_id?: string;
+  telegram_proxy_url?: string;
 }
 
 export interface RestoreBackupResponse {
@@ -1803,5 +1809,50 @@ export const rbacBulkApi = {
   deleteAdminPasskey: (adminId: string, passkeyId: string) =>
     apiFetch<void>(`/auth/passkeys/admins/${adminId}/${passkeyId}`, {
       method: "DELETE",
+    }),
+};
+
+export interface NodeCommandItem {
+  id: string;
+  node_id: string;
+  action: string;
+  payload_json: string;
+  status: string;
+  output: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NodeHealthSettings {
+  check_interval_secs: number;
+  max_retries: number;
+  timeout_secs: number;
+  auto_reconnect: boolean;
+}
+
+export const opsParityApi = {
+  queueNodeCommand: (nodeId: string, action: string, payload_json = "{}") =>
+    apiFetch<NodeCommandItem>(`/nodes/${nodeId}/commands`, {
+      method: "POST",
+      body: JSON.stringify({ action, payload_json }),
+    }),
+  listNodeCommands: (nodeId: string) =>
+    apiFetch<NodeCommandItem[]>(`/nodes/${nodeId}/commands`),
+  reorderNodes: (ids: string[]) =>
+    apiFetch<{ updated: number }>("/nodes/order", {
+      method: "PUT",
+      body: JSON.stringify({ ids }),
+    }),
+  reorderCores: (ids: string[]) =>
+    apiFetch<{ updated: number }>("/cores/order", {
+      method: "PUT",
+      body: JSON.stringify({ ids }),
+    }),
+  getNodeHealthSettings: () =>
+    apiFetch<NodeHealthSettings>("/system/node-health-settings"),
+  saveNodeHealthSettings: (req: NodeHealthSettings) =>
+    apiFetch<NodeHealthSettings>("/system/node-health-settings", {
+      method: "PUT",
+      body: JSON.stringify(req),
     }),
 };

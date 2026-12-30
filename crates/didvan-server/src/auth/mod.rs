@@ -306,6 +306,7 @@ impl FromRequestParts<AppState> for AuthContext {
                     | "agent/heartbeat"
                     | "agent/traffic/snapshot"
             )
+            && !route.starts_with("agent/commands/")
         {
             return Err(ApiError::Forbidden(
                 "node credential is restricted to agent APIs".into(),

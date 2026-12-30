@@ -3583,3 +3583,209 @@ async fn g7_rbac_bulk_api_keys_and_resets_flow() -> Result<(), Box<dyn std::erro
 
     Ok(())
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn g4_g5_temp_key_node_commands_ordering_and_backup_chunks_flow()
+-> Result<(), Box<dyn std::error::Error>> {
+    use serde_json::json;
+    let (app, state) = test_app_with_state().await;
+    let (_cookie, login) = admin_session(&app).await?;
+
+    let raw_tmp = "dv_tmp_super_secret_one_time_key_123456";
+    let tmp_hash = didvan_server::auth::password::sha256_hex(raw_tmp);
+    state
+        .db
+        .create_temp_key(&tmp_hash, "setup_or_reset", &login.admin.username, 300)
+        .await?;
+
+    let consume_ok = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/temp-key")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "temp_key": raw_tmp,
+                        "new_password": "NewResetPassword123!"
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(consume_ok.status(), StatusCode::OK);
+
+    let consume_replay = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/temp-key")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "temp_key": raw_tmp,
+                        "new_password": "AnotherPassword123!"
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(consume_replay.status(), StatusCode::UNAUTHORIZED);
+
+    let relogin = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "username": login.admin.username,
+                        "password": "NewResetPassword123!"
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(relogin.status(), StatusCode::OK);
+    let new_cookie = relogin
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(';').next())
+        .ok_or("missing session cookie")?
+        .to_owned();
+    let relogin_bytes = axum::body::to_bytes(relogin.into_body(), 1_048_576).await?;
+    let relogin_body: didvan_shared::LoginResponse = serde_json::from_slice(&relogin_bytes)?;
+    let csrf2 = relogin_body.csrf_token.as_str();
+
+    let node = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::POST,
+        "nodes",
+        json!({
+            "name": "g4-edge-01",
+            "address": "198.51.100.44",
+            "api_port": 9090,
+            "tags": ["eu"]
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let node_id = node["id"].as_str().ok_or("missing node id")?.to_owned();
+
+    let cmd = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::POST,
+        &format!("nodes/{node_id}/commands"),
+        json!({ "action": "ping", "payload_json": "{}" }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let cmd_id = cmd["id"].as_str().ok_or("missing cmd id")?.to_owned();
+    assert_eq!(cmd["status"], "pending");
+
+    let edge_key_resp = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::POST,
+        &format!("nodes/{node_id}/agent-key/rotate"),
+        serde_json::Value::Null,
+        StatusCode::CREATED,
+    )
+    .await?;
+    let edge_token = edge_key_resp["raw_token"]
+        .as_str()
+        .ok_or("missing edge token")?
+        .to_owned();
+
+    let rep = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/api/v1/agent/commands/{cmd_id}/result"))
+                .header(header::AUTHORIZATION, format!("Bearer {edge_token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "status": "completed", "output": "pong from g4-edge-01" }).to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(rep.status(), StatusCode::NO_CONTENT);
+
+    let cmds = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::GET,
+        &format!("nodes/{node_id}/commands"),
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(cmds[0]["status"], "completed");
+    assert_eq!(cmds[0]["output"], "pong from g4-edge-01");
+
+    let order_resp = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::PUT,
+        "nodes/order",
+        json!({ "ids": [node_id] }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(order_resp["updated"], 1);
+
+    let health_saved = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::PUT,
+        "system/node-health-settings",
+        json!({
+            "check_interval_secs": 30,
+            "max_retries": 5,
+            "timeout_secs": 8,
+            "auto_reconnect": true
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(health_saved["check_interval_secs"], 30);
+
+    let sched = authed_json(
+        &app,
+        &new_cookie,
+        csrf2,
+        Method::PUT,
+        "system/backups/schedule",
+        json!({
+            "enabled": false,
+            "interval_hours": 12,
+            "retention_count": 7,
+            "local_dir": "./backups",
+            "s3_endpoint": "",
+            "s3_bucket": "",
+            "s3_access_key": null,
+            "s3_secret_key": null,
+            "telegram_bot_token": "123456:TEST_TOKEN",
+            "telegram_chat_id": "-100999888",
+            "telegram_proxy_url": "http://127.0.0.1:8080"
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(sched["has_telegram_token"], true);
+    assert_eq!(sched["telegram_chat_id"], "-100999888");
+
+    let chunks = didvan_server::routes::system::split_backup_chunks(&vec![42_u8; 105], 40);
+    assert_eq!(chunks.len(), 3);
+    assert_eq!(chunks[0].len(), 40);
+    assert_eq!(chunks[2].len(), 25);
+
+    Ok(())
+}

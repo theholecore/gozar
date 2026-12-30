@@ -112,8 +112,14 @@ async fn scheduled_upload(put: StatusCode, corrupt: bool, success: bool) -> Resu
         s3_bucket: "backup".into(),
         s3_access_key: None,
         s3_secret_key: None,
+        telegram_bot_token: None,
+        telegram_chat_id: String::new(),
+        telegram_proxy_url: String::new(),
     };
-    state.db.upsert_backup_schedule(&config, None, None).await?;
+    state
+        .db
+        .upsert_backup_schedule(&config, None, None, None)
+        .await?;
     let mut alerts = state.events.subscribe();
     didvan_server::routes::system::spawn_backup_scheduler(
         state.db.clone(),

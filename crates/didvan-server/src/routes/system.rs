@@ -395,6 +395,11 @@ pub async fn openapi_spec() -> Json<Value> {
         ("/api/v1/system/backups", json!({ "get": { "summary": "List encrypted backups" }, "post": { "summary": "Create encrypted snapshot" } })),
         ("/api/v1/system/backups/schedule", json!({ "get": { "summary": "Get automated backup schedule" }, "put": { "summary": "Update automated backup schedule" } })),
         ("/api/v1/system/backups/restore", json!({ "post": { "summary": "Restore encrypted backup snapshot" } })),
+        ("/api/v1/auth/temp-key", json!({ "post": { "summary": "Consume a 5-minute single-use temporary key for setup or password reset" } })),
+        ("/api/v1/nodes/{id}/commands", json!({ "get": { "summary": "List remote node command history" }, "post": { "summary": "Queue remote command for edge node agent" } })),
+        ("/api/v1/nodes/order", json!({ "put": { "summary": "Update node display sort order" } })),
+        ("/api/v1/cores/order", json!({ "put": { "summary": "Update core display sort order" } })),
+        ("/api/v1/system/node-health-settings", json!({ "get": { "summary": "Get node health check interval and retry settings" }, "put": { "summary": "Update node health check settings" } })),
         ("/sub/{token}", json!({ "get": { "summary": "Auto-detecting client subscription endpoint" } })),
         ("/metrics", json!({ "get": { "summary": "Prometheus metrics exposition" } })),
     ];
@@ -886,9 +891,18 @@ pub async fn update_backup_schedule(
         .transpose()
         .map_err(|e| ApiError::Internal(e.to_string()))?;
 
+    let tg_enc = req
+        .telegram_bot_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| state.vault.encrypt(s))
+        .transpose()
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+
     let saved = state
         .db
-        .upsert_backup_schedule(&req, ak_enc.as_deref(), sk_enc.as_deref())
+        .upsert_backup_schedule(&req, ak_enc.as_deref(), sk_enc.as_deref(), tg_enc.as_deref())
         .await?;
     Ok(Json(saved))
 }
@@ -1383,6 +1397,7 @@ async fn run_scheduled_backup(
         .await
         .map_err(|e| e.to_string())?;
 
+    let tg_result = deliver_telegram_backup(db, vault, &filename, encrypted.as_bytes()).await;
     let offsite = verify_offsite_backup(sched, &filename, encrypted, &sha256).await;
 
     let keep = usize::try_from(sched.retention_count.max(1)).unwrap_or(14);
@@ -1400,7 +1415,73 @@ async fn run_scheduled_backup(
         }
     }
 
+    if let Err(err) = tg_result {
+        return Err(err);
+    }
     offsite
+}
+
+pub fn split_backup_chunks(data: &[u8], max_part_bytes: usize) -> Vec<Vec<u8>> {
+    let limit = max_part_bytes.max(1);
+    if data.len() <= limit {
+        return vec![data.to_vec()];
+    }
+    data.chunks(limit).map(<[u8]>::to_vec).collect()
+}
+
+async fn deliver_telegram_backup(
+    db: &Database,
+    vault: &SecretVault,
+    filename: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let Ok(Some((token_enc, chat_id, proxy_url))) = db.get_backup_telegram_secrets().await else {
+        return Ok(());
+    };
+    let bot_token = vault
+        .decrypt(&token_enc)
+        .map_err(|e| format!("failed to decrypt telegram backup token: {e}"))?;
+    let client = crate::webhooks::build_http_client(30, &proxy_url)?;
+    let url = format!("https://api.telegram.org/bot{bot_token}/sendDocument");
+    let parts = split_backup_chunks(bytes, 48 * 1024 * 1024);
+    let total = parts.len();
+    for (idx, chunk) in parts.into_iter().enumerate() {
+        let part_name = if total == 1 {
+            filename.to_owned()
+        } else {
+            format!("{filename}.part{:02}of{:02}", idx + 1, total)
+        };
+        let caption = if total == 1 {
+            format!("Didvan encrypted backup: {filename}")
+        } else {
+            format!(
+                "Didvan encrypted backup: {filename} (part {}/{})",
+                idx + 1,
+                total
+            )
+        };
+        let part = reqwest::multipart::Part::bytes(chunk)
+            .file_name(part_name)
+            .mime_str("application/octet-stream")
+            .map_err(|e| e.to_string())?;
+        let form = reqwest::multipart::Form::new()
+            .text("chat_id", chat_id.clone())
+            .text("caption", caption)
+            .part("document", part);
+        let resp = client
+            .post(&url)
+            .multipart(form)
+            .send()
+            .await
+            .map_err(|e| format!("telegram backup upload failed: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "telegram backup upload returned HTTP {}",
+                resp.status()
+            ));
+        }
+    }
+    Ok(())
 }
 
 async fn verify_offsite_backup(

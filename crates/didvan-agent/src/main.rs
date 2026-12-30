@@ -398,6 +398,62 @@ async fn main() {
                             .min(Duration::from_secs(args.heartbeat_secs * 3));
                         ready.send_replace(Some(std::time::Instant::now() + validity));
                     }
+                    if !sync_data.pending_commands.is_empty() {
+                        let base_url = urls[preferred].trim_end_matches('/');
+                        for cmd in &sync_data.pending_commands {
+                            let (status, output) = match cmd.action.as_str() {
+                                "ping" => ("completed", format!("pong from {}", args.node_name)),
+                                "reload_core" => match core.apply_policy(&sync_data).await {
+                                    Ok(_) => ("completed", "zurvan hot reload succeeded".to_owned()),
+                                    Err(err) => ("failed", format!("reload failed: {err}")),
+                                },
+                                "restart_core" => {
+                                    let out = tokio::process::Command::new("systemctl")
+                                        .args(["restart", "zurvan"])
+                                        .output()
+                                        .await;
+                                    match out {
+                                        Ok(res) if res.status.success() => (
+                                            "completed",
+                                            "zurvan service restarted".to_owned(),
+                                        ),
+                                        Ok(res) => (
+                                            "failed",
+                                            String::from_utf8_lossy(&res.stderr).to_string(),
+                                        ),
+                                        Err(err) => ("failed", err.to_string()),
+                                    }
+                                }
+                                "collect_logs" => match core.health().await {
+                                    Ok(h) => (
+                                        "completed",
+                                        format!(
+                                            "version={} connections={} online_users={}",
+                                            h.version,
+                                            h.active_connections,
+                                            h.online_users.len()
+                                        ),
+                                    ),
+                                    Err(err) => ("failed", err.to_string()),
+                                },
+                                other => ("failed", format!("unsupported command: {other}")),
+                            };
+                            let report_url =
+                                format!("{base_url}/api/v1/agent/commands/{}/result", cmd.id);
+                            let mut rep_req = client.post(&report_url).json(
+                                &didvan_shared::ReportNodeCommandRequest {
+                                    status: status.to_owned(),
+                                    output,
+                                },
+                            );
+                            if let Some(key) =
+                                args.api_key.as_deref().filter(|s| !s.trim().is_empty())
+                            {
+                                rep_req = rep_req.bearer_auth(key.trim());
+                            }
+                            let _ = rep_req.send().await;
+                        }
+                    }
                     if let Err(err) = ack {
                         if retryable(&err) {
                             preferred = (preferred + 1) % urls.len();

@@ -8,6 +8,7 @@ pub mod legacy;
 mod managed_tunnels;
 mod management;
 pub mod ops;
+pub mod ops_parity;
 mod payload;
 pub mod proxy;
 pub mod quality_control;
@@ -35,6 +36,7 @@ pub fn api_router() -> Router<AppState> {
     Router::new()
         .route("/auth/status", get(auth::auth_status))
         .route("/auth/setup", post(auth::setup_super_admin))
+        .route("/auth/temp-key", post(ops_parity::consume_temp_key))
         .route("/auth/login", post(auth::login))
         .route("/auth/api-key", post(auth::login_with_api_key))
         .route("/auth/logout", post(auth::logout))
@@ -307,8 +309,14 @@ pub fn api_router() -> Router<AppState> {
         .route("/hosts/preview/{user_id}", get(hosts::preview))
         .route("/hosts/{node}/{inbound}", put(hosts::replace))
         .route("/cores", get(cores::list).put(cores::save))
+        .route("/cores/order", put(ops_parity::reorder_cores))
         .route("/cores/{id}", delete(cores::remove))
         .route("/nodes", get(ops::list_nodes).post(ops::create_node))
+        .route("/nodes/order", put(ops_parity::reorder_nodes))
+        .route(
+            "/nodes/{id}/commands",
+            get(ops_parity::list_node_commands).post(ops_parity::queue_node_command),
+        )
         .route("/nodes/realtime-stats", get(analytics::nodes_realtime_stats))
         .route("/nodes/usage", get(analytics::nodes_usage_series))
         .route("/nodes/{id}/stats", get(analytics::node_resource_stats))
@@ -367,6 +375,10 @@ pub fn api_router() -> Router<AppState> {
         .route("/agent/heartbeat", post(ops::agent_heartbeat))
         .route("/agent/traffic/snapshot", post(ops::agent_traffic_report))
         .route("/agent/sync", get(ops::agent_sync))
+        .route(
+            "/agent/commands/{id}/result",
+            post(ops_parity::report_agent_command_result),
+        )
         .route("/diagnostics/route-trace", post(ops::trace_route))
         .route(
             "/firewall/bans",
@@ -386,6 +398,10 @@ pub fn api_router() -> Router<AppState> {
             get(analytics::get_cleanup_settings).put(analytics::update_cleanup_settings),
         )
         .route("/system/cleanup/run", post(analytics::run_cleanup_now))
+        .route(
+            "/system/node-health-settings",
+            get(ops_parity::get_node_health_settings).put(ops_parity::save_node_health_settings),
+        )
         .route("/system/tls/issue", post(system::issue_tls_cert))
         .route("/system/restart", post(system::restart_panel))
         .route(

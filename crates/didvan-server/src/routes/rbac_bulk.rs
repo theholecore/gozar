@@ -15,7 +15,7 @@ use crate::auth::{AuthContext, password};
 use crate::error::ApiError;
 use crate::state::AppState;
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct ExpiredQuery {
     pub before: Option<DateTime<Utc>>,
 }

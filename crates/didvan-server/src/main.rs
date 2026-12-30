@@ -65,6 +65,8 @@ struct ServerArgs {
     init_only: bool,
     #[arg(long, default_value_t = false)]
     reset_password: bool,
+    #[arg(long, default_value_t = false)]
+    generate_temp_key: bool,
     #[arg(long, env = "DIDVAN_INIT_USERNAME")]
     init_username: Option<String>,
     #[arg(long, env = "DIDVAN_INIT_PASSWORD")]
@@ -75,6 +77,7 @@ fn controller_owner(args: &ServerArgs) -> Option<std::fs::File> {
     if didvan_server::sync::managed()
         && !args.init_only
         && !args.reset_password
+        && !args.generate_temp_key
         && (args.master_key == "didvan-dev-master-key-change-me"
             || args.master_key.len() < 32
             || args.zurvan_token.as_deref().is_none_or(|t| t.len() < 32))
@@ -84,7 +87,8 @@ fn controller_owner(args: &ServerArgs) -> Option<std::fs::File> {
     }
     let standby = std::env::var("DIDVAN_HA_STANDBY").as_deref() == Ok("1")
         && !args.init_only
-        && !args.reset_password;
+        && !args.reset_password
+        && !args.generate_temp_key;
     Database::writer_lock(&args.database_url, standby).unwrap_or_else(|err| {
         error!(%err, "cannot acquire exclusive controller ownership");
         std::process::exit(1);
@@ -124,6 +128,25 @@ async fn main() {
             error!(error = %err, "failed to initialize admin account");
             std::process::exit(1);
         }
+        return;
+    }
+
+    if args.generate_temp_key {
+        let raw_key = format!("dv_tmp_{}", password::generate_token());
+        let key_hash = password::sha256_hex(&raw_key);
+        let username = args
+            .init_username
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("admin");
+        if let Err(err) = db
+            .create_temp_key(&key_hash, "setup_or_reset", username, 300)
+            .await
+        {
+            error!(error = %err, "failed to generate temporary key");
+            std::process::exit(1);
+        }
+        println!("{raw_key}");
         return;
     }
 

@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_VERSION="0.5.0"
+INSTANCE_NAME="default"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --name)
+      INSTANCE_NAME="${2:-default}"
+      shift 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+BASE_DIR="/etc/didvan-node/${INSTANCE_NAME}"
+ENV_FILE="${BASE_DIR}/node.env"
+CERT_DIR="${BASE_DIR}/certs"
+GEO_DIR="/var/lib/zurvan/geofiles"
+SERVICE_NAME="didvan-agent-${INSTANCE_NAME}.service"
+
+ensure_dirs() {
+  mkdir -p "$BASE_DIR" "$CERT_DIR" "$GEO_DIR"
+}
+
+cmd_cert() {
+  ensure_dirs
+  local self_signed="false"
+  local san_entries="IP:127.0.0.1"
+  local days="365"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --self-signed) self_signed="true"; shift ;;
+      --san-entries) san_entries="${2:-IP:127.0.0.1}"; shift 2 ;;
+      --days) days="${2:-365}"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  if [ "$self_signed" = "true" ]; then
+    openssl req -x509 -newkey rsa:4096 -sha256 -days "$days" -nodes \
+      -keyout "${CERT_DIR}/node.key" \
+      -out "${CERT_DIR}/node.crt" \
+      -subj "/CN=didvan-node-${INSTANCE_NAME}" \
+      -addext "subjectAltName=${san_entries}"
+    chmod 600 "${CERT_DIR}/node.key"
+    printf "Self-signed certificate generated in %s (SAN: %s)\n" "$CERT_DIR" "$san_entries"
+  else
+    printf "Use --self-signed [--san-entries DNS:example.com,IP:1.2.3.4] [--days 365]\n"
+    exit 1
+  fi
+}
+
+cmd_renew_cert() {
+  cmd_cert --self-signed --san-entries "${1:-IP:127.0.0.1}"
+  systemctl restart "$SERVICE_NAME" 2>/dev/null || true
+}
+
+cmd_geofiles() {
+  local region="${1:-iran}"
+  local geoip_url geosite_url
+  case "$region" in
+    iran)
+      geoip_url="https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat"
+      geosite_url="https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat"
+      ;;
+    russia)
+      geoip_url="https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geoip.dat"
+      geosite_url="https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat"
+      ;;
+    china)
+      geoip_url="https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"
+      geosite_url="https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"
+      ;;
+    *)
+      printf "Unsupported region '%s'. Choose: iran | russia | china\n" "$region"
+      exit 1
+      ;;
+  esac
+  if [ "${DRY_RUN:-false}" = "true" ]; then
+    printf "DRY_RUN=true region=%s geoip=%s geosite=%s target=%s\n" "$region" "$geoip_url" "$geosite_url" "$GEO_DIR"
+    return 0
+  fi
+  ensure_dirs
+  curl -fsSL "$geoip_url" -o "${GEO_DIR}/geoip.dat"
+  curl -fsSL "$geosite_url" -o "${GEO_DIR}/geosite.dat"
+  printf "Updated %s geofiles in %s\n" "$region" "$GEO_DIR"
+}
+
+cmd_connection_string() {
+  local controller_url="${1:-}"
+  local api_key="${2:-}"
+  if [ -z "$controller_url" ] || [ -z "$api_key" ]; then
+    printf "Usage: didvan-node [--name NAME] connection-string <CONTROLLER_URL> <API_KEY>\n"
+    exit 1
+  fi
+  ensure_dirs
+  cat >"$ENV_FILE" <<EOF
+DIDVAN_CONTROLLER_URL=${controller_url}
+DIDVAN_NODE_NAME=${INSTANCE_NAME}
+DIDVAN_API_KEY=${api_key}
+DIDVAN_ZURVAN_API_URL=http://127.0.0.1:9090
+DIDVAN_HEARTBEAT_SECS=15
+EOF
+  chmod 600 "$ENV_FILE"
+  printf "Saved node connection settings to %s\n" "$ENV_FILE"
+}
+
+cmd_install() {
+  ensure_dirs
+  cat >"/etc/systemd/system/${SERVICE_NAME}" <<EOF
+[Unit]
+Description=Didvan Edge Node Agent (${INSTANCE_NAME})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=${ENV_FILE}
+ExecStart=/usr/local/bin/didvan-agent
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now "$SERVICE_NAME"
+  printf "Installed and started %s\n" "$SERVICE_NAME"
+}
+
+cmd_core_update() {
+  local ver="${1:-latest}"
+  local arch
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64) arch="amd64" ;;
+    aarch64) arch="arm64" ;;
+  esac
+  if [ "${DRY_RUN:-false}" = "true" ]; then
+    printf "DRY_RUN=true would update zurvan (%s) for linux-%s\n" "$ver" "$arch"
+    return 0
+  fi
+  local url
+  if [ "$ver" = "latest" ]; then
+    url="https://github.com/Zurvan-Core/Zurvan/releases/latest/download/zurvan-linux-${arch}"
+  else
+    url="https://github.com/Zurvan-Core/Zurvan/releases/download/${ver}/zurvan-linux-${arch}"
+  fi
+  curl -fsSL "$url" -o /usr/local/bin/zurvan.new
+  chmod +x /usr/local/bin/zurvan.new
+  mv /usr/local/bin/zurvan.new /usr/local/bin/zurvan
+  systemctl restart "$SERVICE_NAME" 2>/dev/null || true
+  printf "Zurvan core updated (%s)\n" "$ver"
+}
+
+case "${1:-status}" in
+  install) shift; cmd_install "$@" ;;
+  connection-string) shift; cmd_connection_string "$@" ;;
+  cert) shift; cmd_cert "$@" ;;
+  renew-cert) shift; cmd_renew_cert "$@" ;;
+  core-update) shift; cmd_core_update "$@" ;;
+  geofiles) shift; cmd_geofiles "$@" ;;
+  service-status|status) systemctl status "$SERVICE_NAME" --no-pager ;;
+  service-start|start) systemctl start "$SERVICE_NAME" ;;
+  service-stop|stop) systemctl stop "$SERVICE_NAME" ;;
+  service-restart|restart) systemctl restart "$SERVICE_NAME" ;;
+  service-logs|logs) journalctl -u "$SERVICE_NAME" -n 60 -f --no-pager ;;
+  version) echo "didvan-node ${SCRIPT_VERSION}" ;;
+  *)
+    printf "Usage: didvan-node [--name INSTANCE] [install|connection-string|cert|renew-cert|core-update|geofiles|service-status|service-start|service-stop|service-restart|service-logs|version]\n"
+    exit 1
+    ;;
+esac

@@ -215,6 +215,11 @@ pub async fn policy(
             .filter(|v| (ttl..=3600).contains(v))
             .unwrap_or(ttl)
     };
+    let pending_commands = state
+        .db
+        .list_pending_node_commands(node)
+        .await
+        .unwrap_or_default();
     let doc = didvan_shared::AgentSyncResponse {
         previous_lease: Uuid::nil(),
         lease_id: Uuid::new_v4(),
@@ -222,6 +227,7 @@ pub async fn policy(
         ledger,
         grants,
         until: chrono::Utc::now().timestamp() + authorization,
+        pending_commands,
     };
     let lease = crate::state::Lease::new(
         &doc,

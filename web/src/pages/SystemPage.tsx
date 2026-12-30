@@ -74,6 +74,9 @@ export function SystemPage() {
   const [s3Bucket, setS3Bucket] = useState("");
   const [s3AccessKey, setS3AccessKey] = useState("");
   const [s3SecretKey, setS3SecretKey] = useState("");
+  const [tgBotToken, setTgBotToken] = useState("");
+  const [tgChatId, setTgChatId] = useState("");
+  const [tgProxyUrl, setTgProxyUrl] = useState("");
   const [savingSched, setSavingSched] = useState(false);
 
   const [restorePayload, setRestorePayload] = useState("");
@@ -90,6 +93,8 @@ export function SystemPage() {
     setLocalDir(schedule.local_dir);
     setS3Endpoint(schedule.s3_endpoint);
     setS3Bucket(schedule.s3_bucket);
+    setTgChatId(schedule.telegram_chat_id ?? "");
+    setTgProxyUrl(schedule.telegram_proxy_url ?? "");
   }, [schedule]);
 
   const handleCreateBackup = async () => {
@@ -124,9 +129,13 @@ export function SystemPage() {
         s3_bucket: s3Bucket,
         s3_access_key: s3AccessKey || null,
         s3_secret_key: s3SecretKey || null,
+        telegram_bot_token: tgBotToken || null,
+        telegram_chat_id: tgChatId,
+        telegram_proxy_url: tgProxyUrl,
       });
       setS3AccessKey("");
       setS3SecretKey("");
+      setTgBotToken("");
       toast.success(t("Automated backup schedule updated"));
       void refetchSchedule();
     } catch (err) {
@@ -351,6 +360,36 @@ export function SystemPage() {
                       placeholder={schedule?.has_s3_credentials ? "Secret Key (Stored)" : "S3 Secret Key"}
                       className="font-mono text-xs"
                     />
+                  </div>
+
+                  <div className="rounded-lg bg-[#161616] border border-[#6E6E6E]/25 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs font-medium text-[#FDFDFD]">
+                      <span>Telegram Auto-Split Backup (&lt;48 MB Parts)</span>
+                      {schedule?.has_telegram_token && (
+                        <Badge tone="blue">Token Stored</Badge>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <Input
+                        type="password"
+                        value={tgBotToken}
+                        onChange={(e) => setTgBotToken(e.target.value)}
+                        placeholder={schedule?.has_telegram_token ? "Bot Token (Stored)" : "Telegram Bot Token"}
+                        className="font-mono text-xs"
+                      />
+                      <Input
+                        value={tgChatId}
+                        onChange={(e) => setTgChatId(e.target.value)}
+                        placeholder="Chat / Channel ID (-100...)"
+                        className="font-mono text-xs"
+                      />
+                      <Input
+                        value={tgProxyUrl}
+                        onChange={(e) => setTgProxyUrl(e.target.value)}
+                        placeholder="Proxy URL (socks5://...)"
+                        className="font-mono text-xs"
+                      />
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

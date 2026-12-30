@@ -473,7 +473,8 @@ impl Database {
     pub async fn get_backup_schedule(&self) -> Result<BackupScheduleView, DbError> {
         let row = sqlx::query(
             "SELECT enabled, interval_hours, retention_count, local_dir, s3_endpoint, s3_bucket, \
-             s3_access_key_enc, last_run_at, last_status, updated_at FROM backup_schedule WHERE id = 1",
+             s3_access_key_enc, telegram_bot_token_enc, telegram_chat_id, telegram_proxy_url, \
+             last_run_at, last_status, updated_at FROM backup_schedule WHERE id = 1",
         )
         .fetch_optional(self.pool())
         .await?;
@@ -481,6 +482,7 @@ impl Database {
         if let Some(row) = row {
             let enabled_i: i64 = row.try_get("enabled")?;
             let access_enc: Option<String> = row.try_get("s3_access_key_enc")?;
+            let tg_enc: Option<String> = row.try_get("telegram_bot_token_enc").ok().flatten();
             let last_str: Option<String> = row.try_get("last_run_at")?;
             let updated_str: String = row.try_get("updated_at")?;
             return Ok(BackupScheduleView {
@@ -491,6 +493,9 @@ impl Database {
                 s3_endpoint: row.try_get("s3_endpoint")?,
                 s3_bucket: row.try_get("s3_bucket")?,
                 has_s3_credentials: access_enc.is_some_and(|s| !s.is_empty()),
+                telegram_chat_id: row.try_get("telegram_chat_id").unwrap_or_default(),
+                telegram_proxy_url: row.try_get("telegram_proxy_url").unwrap_or_default(),
+                has_telegram_token: tg_enc.is_some_and(|s| !s.is_empty()),
                 last_run_at: last_str.as_deref().map(parse_dt).transpose()?,
                 last_status: row.try_get("last_status")?,
                 updated_at: parse_dt(&updated_str)?,
@@ -505,10 +510,36 @@ impl Database {
             s3_endpoint: String::new(),
             s3_bucket: String::new(),
             has_s3_credentials: false,
+            telegram_chat_id: String::new(),
+            telegram_proxy_url: String::new(),
+            has_telegram_token: false,
             last_run_at: None,
             last_status: "idle".to_owned(),
             updated_at: Utc::now(),
         })
+    }
+
+    pub async fn get_backup_telegram_secrets(
+        &self,
+    ) -> Result<Option<(String, String, String)>, DbError> {
+        let row = sqlx::query(
+            "SELECT telegram_bot_token_enc, telegram_chat_id, telegram_proxy_url \
+             FROM backup_schedule WHERE id = 1",
+        )
+        .fetch_optional(self.pool())
+        .await?;
+        let Some(r) = row else {
+            return Ok(None);
+        };
+        let token_enc: Option<String> = r.try_get("telegram_bot_token_enc").ok().flatten();
+        let chat_id: String = r.try_get("telegram_chat_id").unwrap_or_default();
+        let proxy_url: String = r.try_get("telegram_proxy_url").unwrap_or_default();
+        match token_enc {
+            Some(tok) if !tok.is_empty() && !chat_id.trim().is_empty() => {
+                Ok(Some((tok, chat_id, proxy_url)))
+            }
+            _ => Ok(None),
+        }
     }
 
     pub async fn upsert_backup_schedule(
@@ -516,32 +547,40 @@ impl Database {
         req: &UpdateBackupScheduleRequest,
         access_key_enc: Option<&str>,
         secret_key_enc: Option<&str>,
+        telegram_token_enc: Option<&str>,
     ) -> Result<BackupScheduleView, DbError> {
         let now = Utc::now();
         let existing = sqlx::query(
-            "SELECT s3_access_key_enc, s3_secret_key_enc, last_run_at, last_status FROM backup_schedule WHERE id = 1",
+            "SELECT s3_access_key_enc, s3_secret_key_enc, telegram_bot_token_enc, last_run_at, last_status \
+             FROM backup_schedule WHERE id = 1",
         )
         .fetch_optional(self.pool())
         .await?;
 
-        let (prev_access_key, prev_secret_key, prev_run, prev_status) = if let Some(r) = existing {
-            (
-                r.try_get::<Option<String>, _>("s3_access_key_enc")?,
-                r.try_get::<Option<String>, _>("s3_secret_key_enc")?,
-                r.try_get::<Option<String>, _>("last_run_at")?,
-                r.try_get::<String, _>("last_status")?,
-            )
-        } else {
-            (None, None, None, "idle".to_owned())
-        };
+        let (prev_access_key, prev_secret_key, prev_tg_token, prev_run, prev_status) =
+            if let Some(r) = existing {
+                (
+                    r.try_get::<Option<String>, _>("s3_access_key_enc")?,
+                    r.try_get::<Option<String>, _>("s3_secret_key_enc")?,
+                    r.try_get::<Option<String>, _>("telegram_bot_token_enc")
+                        .ok()
+                        .flatten(),
+                    r.try_get::<Option<String>, _>("last_run_at")?,
+                    r.try_get::<String, _>("last_status")?,
+                )
+            } else {
+                (None, None, None, None, "idle".to_owned())
+            };
 
         let final_access_key = access_key_enc.map(str::to_owned).or(prev_access_key);
         let final_secret_key = secret_key_enc.map(str::to_owned).or(prev_secret_key);
+        let final_tg_token = telegram_token_enc.map(str::to_owned).or(prev_tg_token);
 
         sqlx::query(
             "INSERT INTO backup_schedule (id, enabled, interval_hours, retention_count, local_dir, \
-             s3_endpoint, s3_bucket, s3_access_key_enc, s3_secret_key_enc, last_run_at, last_status, updated_at) \
-             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+             s3_endpoint, s3_bucket, s3_access_key_enc, s3_secret_key_enc, telegram_bot_token_enc, \
+             telegram_chat_id, telegram_proxy_url, last_run_at, last_status, updated_at) \
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
              ON CONFLICT(id) DO UPDATE SET \
              enabled = excluded.enabled, \
              interval_hours = excluded.interval_hours, \
@@ -551,6 +590,9 @@ impl Database {
              s3_bucket = excluded.s3_bucket, \
              s3_access_key_enc = excluded.s3_access_key_enc, \
              s3_secret_key_enc = excluded.s3_secret_key_enc, \
+             telegram_bot_token_enc = excluded.telegram_bot_token_enc, \
+             telegram_chat_id = excluded.telegram_chat_id, \
+             telegram_proxy_url = excluded.telegram_proxy_url, \
              updated_at = excluded.updated_at",
         )
         .bind(i64::from(req.enabled))
@@ -561,6 +603,9 @@ impl Database {
         .bind(req.s3_bucket.trim())
         .bind(final_access_key.as_deref())
         .bind(final_secret_key.as_deref())
+        .bind(final_tg_token.as_deref())
+        .bind(req.telegram_chat_id.trim())
+        .bind(req.telegram_proxy_url.trim())
         .bind(prev_run.as_deref())
         .bind(&prev_status)
         .bind(now.to_rfc3339())
@@ -575,6 +620,9 @@ impl Database {
             s3_endpoint: req.s3_endpoint.trim().to_owned(),
             s3_bucket: req.s3_bucket.trim().to_owned(),
             has_s3_credentials: final_access_key.is_some_and(|s| !s.is_empty()),
+            telegram_chat_id: req.telegram_chat_id.trim().to_owned(),
+            telegram_proxy_url: req.telegram_proxy_url.trim().to_owned(),
+            has_telegram_token: final_tg_token.is_some_and(|s| !s.is_empty()),
             last_run_at: prev_run.as_deref().map(parse_dt).transpose()?,
             last_status: prev_status,
             updated_at: now,

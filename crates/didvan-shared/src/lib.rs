@@ -845,6 +845,73 @@ pub struct AgentSyncResponse {
     pub ledger: Uuid,
     pub until: i64,
     pub grants: std::collections::BTreeMap<String, Grant>,
+    #[serde(default)]
+    pub pending_commands: Vec<NodeCommandItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct NodeCommandItem {
+    pub id: Uuid,
+    pub node_id: Uuid,
+    pub action: String,
+    pub payload_json: String,
+    pub status: String,
+    pub output: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueueNodeCommandRequest {
+    pub action: String,
+    #[serde(default)]
+    pub payload_json: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReportNodeCommandRequest {
+    pub status: String,
+    #[serde(default)]
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReorderIdsRequest {
+    pub ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct NodeHealthSettings {
+    pub check_interval_secs: u64,
+    pub max_retries: u32,
+    pub timeout_secs: u64,
+    pub auto_reconnect: bool,
+}
+
+impl Default for NodeHealthSettings {
+    fn default() -> Self {
+        Self {
+            check_interval_secs: 15,
+            max_retries: 3,
+            timeout_secs: 5,
+            auto_reconnect: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConsumeTempKeyRequest {
+    pub temp_key: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    pub new_password: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1270,6 +1337,12 @@ pub struct BackupScheduleView {
     pub s3_endpoint: String,
     pub s3_bucket: String,
     pub has_s3_credentials: bool,
+    #[serde(default)]
+    pub telegram_chat_id: String,
+    #[serde(default)]
+    pub telegram_proxy_url: String,
+    #[serde(default)]
+    pub has_telegram_token: bool,
     pub last_run_at: Option<DateTime<Utc>>,
     pub last_status: String,
     pub updated_at: DateTime<Utc>,
@@ -1286,6 +1359,12 @@ pub struct UpdateBackupScheduleRequest {
     pub s3_bucket: String,
     pub s3_access_key: Option<String>,
     pub s3_secret_key: Option<String>,
+    #[serde(default)]
+    pub telegram_bot_token: Option<String>,
+    #[serde(default)]
+    pub telegram_chat_id: String,
+    #[serde(default)]
+    pub telegram_proxy_url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
