@@ -1137,6 +1137,9 @@ pub struct PanelMigrateResponse {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SystemVersionResponse {
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub panel_uptime_secs: u64,
     pub didvan_version: String,
     pub zurvan_version: String,
     pub rust_edition: String,

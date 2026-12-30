@@ -140,3 +140,20 @@ fn asset_response(path: &str, bytes: Vec<u8>) -> Response {
     }
     resp
 }
+
+#[cfg(test)]
+mod tests {
+    use super::render_index_html;
+
+    #[test]
+    fn nested_routes_keep_the_installation_asset_base() {
+        let html = br#"<head><link href="./assets/app.css"><script src="./assets/app.js"></script>"#;
+        for (prefix, base) in [("", "/"), ("/", "/"), ("/admin/", "/admin/")] {
+            let bytes = render_index_html(prefix, html);
+            let page = String::from_utf8_lossy(&bytes);
+            assert!(page.contains(&format!(r#"<base href="{base}" />"#)));
+            assert!(page.contains(&format!(r#"src="{base}assets/app.js""#)));
+            assert!(page.contains(&format!(r#"href="{base}assets/app.css""#)));
+        }
+    }
+}

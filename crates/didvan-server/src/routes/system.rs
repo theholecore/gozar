@@ -291,6 +291,7 @@ pub async fn system_version(
         _ => "not detected".to_owned(),
     };
     Json(SystemVersionResponse {
+        panel_uptime_secs: state.started.elapsed().as_secs(),
         didvan_version: env!("CARGO_PKG_VERSION").to_owned(),
         zurvan_version,
         rust_edition: "2024".to_owned(),
