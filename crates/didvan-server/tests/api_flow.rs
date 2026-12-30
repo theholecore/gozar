@@ -2663,7 +2663,7 @@ async fn g2_analytics_online_ips_admin_usage_and_cleanup_flow()
     assert_eq!(workers_resp.status(), StatusCode::OK);
     let workers_bytes = axum::body::to_bytes(workers_resp.into_body(), 1_048_576).await?;
     let workers: didvan_shared::WorkersHealthResponse = serde_json::from_slice(&workers_bytes)?;
-    assert_eq!(workers.workers.len(), 3);
+    assert_eq!(workers.workers.len(), 4);
 
     let counts_bad = app
         .clone()
@@ -2824,6 +2824,188 @@ async fn g2_analytics_online_ips_admin_usage_and_cleanup_flow()
         )
         .await?;
     assert_eq!(run_cleanup_resp.status(), StatusCode::OK);
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn g1_structured_webhooks_hmac_outbox_and_thresholds_flow()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::sync::{Arc, Mutex};
+    let (app, state) = test_app_with_state().await;
+    let (cookie, login) = admin_session(&app).await?;
+    let csrf = login.csrf_token;
+
+    let received: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let capture = Arc::clone(&received);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let receiver = axum::Router::new().route(
+        "/hook",
+        axum::routing::post(
+            move |headers: axum::http::HeaderMap, body: String| {
+                let cap = Arc::clone(&capture);
+                async move {
+                    let event = headers
+                        .get("x-didvan-event")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or_default()
+                        .to_owned();
+                    let sig = headers
+                        .get("x-didvan-signature")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or_default()
+                        .to_owned();
+                    if let Ok(mut guard) = cap.lock() {
+                        guard.push((event, sig, body));
+                    }
+                    StatusCode::OK
+                }
+            },
+        ),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, receiver).await;
+    });
+
+    let hook_url = format!("http://{addr}/hook");
+    let save_wh = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/webhooks/settings")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "enable": true,
+                        "webhooks": [{ "url": hook_url, "secret": "g1-hmac-secret" }],
+                        "days_left": [3, 1],
+                        "usage_percent": [80, 90],
+                        "timeout_secs": 5,
+                        "max_retries": 3,
+                        "proxy_url": ""
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(save_wh.status(), StatusCode::OK);
+
+    let test_wh = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/webhooks/test")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(test_wh.status(), StatusCode::NO_CONTENT);
+
+    let user = state
+        .db
+        .create_user(
+            "wh_threshold_user",
+            None,
+            "active",
+            1000,
+            Some(chrono::Utc::now() + chrono::Duration::hours(36)),
+            None,
+            0,
+            "wh-tok",
+            "none",
+            None,
+        )
+        .await?;
+    sqlx::query("UPDATE users SET traffic_used_bytes = 850 WHERE id = ?1")
+        .bind(user.id.to_string())
+        .execute(state.db.pool())
+        .await?;
+
+    didvan_server::webhooks::evaluate_threshold_reminders(&state).await;
+    didvan_server::webhooks::evaluate_threshold_reminders(&state).await;
+    let delivered = didvan_server::webhooks::process_due_webhooks(&state).await;
+    assert_eq!(delivered, 2);
+
+    let events: Vec<String> = received
+        .lock()
+        .map(|g| {
+            for (_, sig, _) in g.iter() {
+                assert!(sig.starts_with("sha256="));
+            }
+            g.iter().map(|(e, _, _)| e.clone()).collect()
+        })
+        .unwrap_or_default();
+    assert!(events.contains(&"system.webhook_test".to_owned()));
+    assert!(events.contains(&"user.reached_usage_percent".to_owned()));
+    assert!(events.contains(&"user.reached_days_left".to_owned()));
+    assert_eq!(events.len(), 3);
+
+    let outbox_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/webhooks/outbox")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(outbox_resp.status(), StatusCode::OK);
+    let outbox_bytes = axum::body::to_bytes(outbox_resp.into_body(), 1_048_576).await?;
+    let outbox: Vec<didvan_shared::WebhookOutboxItem> = serde_json::from_slice(&outbox_bytes)?;
+    assert_eq!(outbox.len(), 3);
+    assert!(outbox.iter().all(|item| item.status == "delivered"));
+
+    let adv_resp = app
+        .clone()
+        .oneshot(
+            Request::put("/api/v1/notifications/advanced")
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", &csrf)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "notify_telegram": false,
+                        "notify_discord": false,
+                        "telegram_bot_token": "",
+                        "telegram_chat_id": "-10012345",
+                        "telegram_topic_id": 42,
+                        "discord_webhook_url": "",
+                        "proxy_url": "http://127.0.0.1:8080",
+                        "max_retries": 3,
+                        "routes": {
+                            "user": { "telegram_chat_id": "-100999", "telegram_topic_id": 7, "discord_webhook_url": "" },
+                            "admin": { "telegram_chat_id": "", "telegram_topic_id": null, "discord_webhook_url": "" },
+                            "node": { "telegram_chat_id": "", "telegram_topic_id": null, "discord_webhook_url": "" },
+                            "core": { "telegram_chat_id": "", "telegram_topic_id": null, "discord_webhook_url": "" },
+                            "group": { "telegram_chat_id": "", "telegram_topic_id": null, "discord_webhook_url": "" },
+                            "host": { "telegram_chat_id": "", "telegram_topic_id": null, "discord_webhook_url": "" },
+                            "api_key": { "telegram_chat_id": "", "telegram_topic_id": null, "discord_webhook_url": "" }
+                        },
+                        "events": {
+                            "user_created": true,
+                            "user_updated": true,
+                            "user_deleted": true,
+                            "user_status_change": true,
+                            "user_reset_usage": true,
+                            "user_next_plan": true,
+                            "user_sub_revoked": true,
+                            "reached_usage_percent": true,
+                            "reached_days_left": true,
+                            "admin_login": true,
+                            "admin_usage_warning": true,
+                            "admin_usage_warning_percentages": [80, 95],
+                            "node_offline": true,
+                            "node_recovered": true,
+                            "node_quota": true,
+                            "entity_crud": true
+                        }
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(adv_resp.status(), StatusCode::OK);
 
     Ok(())
 }

@@ -1486,3 +1486,99 @@ export const analyticsApi = {
     return (await resp.json()) as TrafficRollupPoint[];
   },
 };
+
+export interface WebhookEndpointConfig {
+  url: string;
+  secret: string;
+}
+
+export interface WebhookSettings {
+  enable: boolean;
+  webhooks: WebhookEndpointConfig[];
+  days_left: number[];
+  usage_percent: number[];
+  timeout_secs: number;
+  max_retries: number;
+  proxy_url: string;
+}
+
+export interface EntityNotificationChannel {
+  telegram_chat_id: string;
+  telegram_topic_id: number | null;
+  discord_webhook_url: string;
+}
+
+export interface NotificationEntityRoutes {
+  user: EntityNotificationChannel;
+  admin: EntityNotificationChannel;
+  node: EntityNotificationChannel;
+  core: EntityNotificationChannel;
+  group: EntityNotificationChannel;
+  host: EntityNotificationChannel;
+  api_key: EntityNotificationChannel;
+}
+
+export interface NotificationEventToggles {
+  user_created: boolean;
+  user_updated: boolean;
+  user_deleted: boolean;
+  user_status_change: boolean;
+  user_reset_usage: boolean;
+  user_next_plan: boolean;
+  user_sub_revoked: boolean;
+  reached_usage_percent: boolean;
+  reached_days_left: boolean;
+  admin_login: boolean;
+  admin_usage_warning: boolean;
+  admin_usage_warning_percentages: number[];
+  node_offline: boolean;
+  node_recovered: boolean;
+  node_quota: boolean;
+  entity_crud: boolean;
+}
+
+export interface AdvancedNotificationSettings {
+  notify_telegram: boolean;
+  notify_discord: boolean;
+  telegram_bot_token: string;
+  telegram_chat_id: string;
+  telegram_topic_id: number | null;
+  discord_webhook_url: string;
+  proxy_url: string;
+  max_retries: number;
+  routes: NotificationEntityRoutes;
+  events: NotificationEventToggles;
+}
+
+export interface WebhookOutboxItem {
+  id: number;
+  event: string;
+  target_url: string;
+  status: string;
+  attempts: number;
+  max_attempts: number;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const webhooksApi = {
+  getSettings: () => apiFetch<WebhookSettings>("/webhooks/settings"),
+  updateSettings: (req: WebhookSettings) =>
+    apiFetch<WebhookSettings>("/webhooks/settings", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  test: () => apiFetch<void>("/webhooks/test", { method: "POST" }),
+  listOutbox: (limit = 50) =>
+    apiFetch<WebhookOutboxItem[]>(`/webhooks/outbox?limit=${limit}`),
+  retryOutbox: (id: number) =>
+    apiFetch<void>(`/webhooks/outbox/${id}/retry`, { method: "POST" }),
+  getAdvancedNotifications: () =>
+    apiFetch<AdvancedNotificationSettings>("/notifications/advanced"),
+  updateAdvancedNotifications: (req: AdvancedNotificationSettings) =>
+    apiFetch<AdvancedNotificationSettings>("/notifications/advanced", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+};

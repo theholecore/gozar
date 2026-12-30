@@ -1,4 +1,5 @@
 import { ConfirmAction } from "@/components/confirm-action";
+import { StructuredWebhookPanel } from "@/components/webhook-settings";
 import { useI18n } from "@/lib/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, Flame, Layers, Send, ShieldBan, Trash2, Users, Waypoints } from "lucide-react";
@@ -533,6 +534,10 @@ export function OperationsPage() {
                 );
               })}
             </Card>
+
+            <div className="lg:col-span-12">
+              <StructuredWebhookPanel />
+            </div>
           </motion.div>
         )}
 

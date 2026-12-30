@@ -1490,3 +1490,152 @@ pub struct CleanupRunReport {
     pub deleted_user_count_rows: u64,
     pub rolled_up_rows: u64,
 }
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct WebhookEndpointConfig {
+    pub url: String,
+    pub secret: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct WebhookSettings {
+    pub enable: bool,
+    pub webhooks: Vec<WebhookEndpointConfig>,
+    pub days_left: Vec<u32>,
+    pub usage_percent: Vec<u32>,
+    pub timeout_secs: u32,
+    pub max_retries: u32,
+    pub proxy_url: String,
+}
+
+impl Default for WebhookSettings {
+    fn default() -> Self {
+        Self {
+            enable: false,
+            webhooks: Vec::new(),
+            days_left: vec![1, 3],
+            usage_percent: vec![80, 90],
+            timeout_secs: 10,
+            max_retries: 3,
+            proxy_url: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct EntityNotificationChannel {
+    pub telegram_chat_id: String,
+    pub telegram_topic_id: Option<i64>,
+    pub discord_webhook_url: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct NotificationEntityRoutes {
+    pub user: EntityNotificationChannel,
+    pub admin: EntityNotificationChannel,
+    pub node: EntityNotificationChannel,
+    pub core: EntityNotificationChannel,
+    pub group: EntityNotificationChannel,
+    pub host: EntityNotificationChannel,
+    pub api_key: EntityNotificationChannel,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct NotificationEventToggles {
+    pub user_created: bool,
+    pub user_updated: bool,
+    pub user_deleted: bool,
+    pub user_status_change: bool,
+    pub user_reset_usage: bool,
+    pub user_next_plan: bool,
+    pub user_sub_revoked: bool,
+    pub reached_usage_percent: bool,
+    pub reached_days_left: bool,
+    pub admin_login: bool,
+    pub admin_usage_warning: bool,
+    pub admin_usage_warning_percentages: Vec<u32>,
+    pub node_offline: bool,
+    pub node_recovered: bool,
+    pub node_quota: bool,
+    pub entity_crud: bool,
+}
+
+impl Default for NotificationEventToggles {
+    fn default() -> Self {
+        Self {
+            user_created: true,
+            user_updated: true,
+            user_deleted: true,
+            user_status_change: true,
+            user_reset_usage: true,
+            user_next_plan: true,
+            user_sub_revoked: true,
+            reached_usage_percent: true,
+            reached_days_left: true,
+            admin_login: true,
+            admin_usage_warning: true,
+            admin_usage_warning_percentages: vec![80, 90],
+            node_offline: true,
+            node_recovered: true,
+            node_quota: true,
+            entity_crud: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct AdvancedNotificationSettings {
+    pub notify_telegram: bool,
+    pub notify_discord: bool,
+    pub telegram_bot_token: String,
+    pub telegram_chat_id: String,
+    pub telegram_topic_id: Option<i64>,
+    pub discord_webhook_url: String,
+    pub proxy_url: String,
+    pub max_retries: u32,
+    pub routes: NotificationEntityRoutes,
+    pub events: NotificationEventToggles,
+}
+
+impl Default for AdvancedNotificationSettings {
+    fn default() -> Self {
+        Self {
+            notify_telegram: false,
+            notify_discord: false,
+            telegram_bot_token: String::new(),
+            telegram_chat_id: String::new(),
+            telegram_topic_id: None,
+            discord_webhook_url: String::new(),
+            proxy_url: String::new(),
+            max_retries: 3,
+            routes: NotificationEntityRoutes::default(),
+            events: NotificationEventToggles::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WebhookOutboxItem {
+    pub id: i64,
+    pub event: String,
+    pub target_url: String,
+    pub status: String,
+    pub attempts: i64,
+    pub max_attempts: i64,
+    pub last_error: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}

@@ -219,6 +219,7 @@ async fn main() {
     }
     spawn_accounting_task(state.clone());
     spawn_cleanup_task(state.clone());
+    didvan_server::webhooks::spawn_webhook_worker(state.clone());
 
     spawn_notification_dispatcher(state.clone());
     spawn_backup_scheduler(db, state.vault.clone(), events.clone());

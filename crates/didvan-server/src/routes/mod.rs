@@ -18,6 +18,7 @@ pub mod system;
 mod templates;
 mod tunnel_enroll;
 pub mod tunnels;
+mod webhooks;
 mod workers;
 pub mod zurvan;
 
@@ -213,6 +214,20 @@ pub fn api_router() -> Router<AppState> {
         .route(
             "/notifications/{id}/test",
             post(ops::test_notification_channel),
+        )
+        .route(
+            "/notifications/advanced",
+            get(webhooks::get_advanced_notifications).put(webhooks::update_advanced_notifications),
+        )
+        .route(
+            "/webhooks/settings",
+            get(webhooks::get_webhook_settings).put(webhooks::update_webhook_settings),
+        )
+        .route("/webhooks/test", post(webhooks::test_webhooks))
+        .route("/webhooks/outbox", get(webhooks::list_webhook_outbox))
+        .route(
+            "/webhooks/outbox/{id}/retry",
+            post(webhooks::retry_webhook),
         )
         .route("/traffic-rates", get(ops::traffic_rates).put(ops::set_rate))
         .route("/workers", get(workers::list).post(workers::create))

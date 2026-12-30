@@ -423,6 +423,15 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                                         "User '{username}' reached traffic limit and was marked limited"
                                     ),
                                 );
+                                crate::webhooks::emit_structured_event(
+                                    &state,
+                                    "user",
+                                    "user.limited",
+                                    None,
+                                    &format!("User '{username}' reached traffic limit"),
+                                    serde_json::json!({ "username": username, "status": "limited" }),
+                                )
+                                .await;
                             }
                             if crate::sync::managed()
                                 && let Err(err) = crate::sync::renew_local(
@@ -458,6 +467,15 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                                     "User '{username}' subscription expired and was deactivated"
                                 ),
                             );
+                            crate::webhooks::emit_structured_event(
+                                &state,
+                                "user",
+                                "user.expired",
+                                None,
+                                &format!("User '{username}' subscription expired"),
+                                serde_json::json!({ "username": username, "status": "expired" }),
+                            )
+                            .await;
                         }
                     }
                     Err(err) => tracing::warn!(%err, "expiry processing failed"),
@@ -502,9 +520,19 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
                             "Edge node '{node_name}' missed heartbeats for >60s and was marked offline"
                         ),
                     );
+                    crate::webhooks::emit_structured_event(
+                        &state,
+                        "node",
+                        "node.offline",
+                        None,
+                        &format!("Edge node '{node_name}' went offline"),
+                        serde_json::json!({ "node_name": node_name, "status": "offline" }),
+                    )
+                    .await;
                 }
             }
             check_node_quota_alerts(&db, &events).await;
+            crate::webhooks::evaluate_threshold_reminders(&state).await;
             state.record_worker_tick(
                 "accounting",
                 "ok",
@@ -675,11 +703,11 @@ pub async fn dispatch_notification(
 ) -> Result<(), String> {
     let cfg: Value = serde_json::from_str(config_json)
         .map_err(|e| format!("invalid channel config JSON: {e}"))?;
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(6))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
+    let proxy_url = cfg
+        .get("proxy_url")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let client = crate::webhooks::build_http_client(6, proxy_url)?;
 
     match channel_type {
         "discord" => {
@@ -715,12 +743,18 @@ pub async fn dispatch_notification(
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| "missing chat_id".to_owned())?;
             let tg_url = format!("https://api.telegram.org/bot{bot_token}/sendMessage");
+            let mut payload = serde_json::json!({
+                "chat_id": chat_id,
+                "text": format!("{title}\n\n{body}"),
+            });
+            if let Some(tid) = cfg.get("topic_id").and_then(Value::as_i64)
+                && let Some(obj) = payload.as_object_mut()
+            {
+                obj.insert("message_thread_id".to_owned(), serde_json::json!(tid));
+            }
             let resp = client
                 .post(&tg_url)
-                .json(&serde_json::json!({
-                    "chat_id": chat_id,
-                    "text": format!("{title}\n\n{body}"),
-                }))
+                .json(&payload)
                 .send()
                 .await
                 .map_err(|e| e.to_string())?;

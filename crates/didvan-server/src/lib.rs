@@ -10,6 +10,7 @@ mod split_pair;
 pub mod state;
 pub mod sync;
 pub mod telemetry;
+pub mod webhooks;
 pub mod wg;
 
 use std::net::SocketAddr;

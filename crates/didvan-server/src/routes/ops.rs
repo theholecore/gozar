@@ -531,13 +531,35 @@ async fn apply_bulk_single(
         }
         "reset_traffic" => {
             state.db.reset_user_traffic(id).await?;
+            let _ = state
+                .db
+                .clear_entity_reminders("user", &id.to_string())
+                .await;
             if user.status == "limited" {
                 sync_user_live_add(state, id).await?;
             }
+            crate::webhooks::emit_structured_event(
+                state,
+                "user",
+                "user.data_usage_reset",
+                Some(&auth.admin.username),
+                &format!("Traffic reset for user '{}'", user.username),
+                serde_json::json!({ "user_id": id, "username": user.username }),
+            )
+            .await;
         }
         "delete" => {
             let _ = state.db.delete_subscription(id).await?;
             sync_user_live_remove(state, &user.username).await?;
+            crate::webhooks::emit_structured_event(
+                state,
+                "user",
+                "user.deleted",
+                Some(&auth.admin.username),
+                &format!("User '{}' deleted", user.username),
+                serde_json::json!({ "user_id": id, "username": user.username }),
+            )
+            .await;
         }
         "revoke_sub" => {
             let token = password::generate_token();
@@ -562,6 +584,15 @@ async fn apply_bulk_single(
                 }
                 sync_user_live_add(state, id).await?;
             }
+            crate::webhooks::emit_structured_event(
+                state,
+                "user",
+                "user.subscription_revoked",
+                Some(&auth.admin.username),
+                &format!("Subscription revoked for user '{}'", user.username),
+                serde_json::json!({ "user_id": id, "username": user.username }),
+            )
+            .await;
         }
         "add_data" | "extend_expire" => {
             apply_bulk_quota_or_expiry(state, auth, user, req).await?;

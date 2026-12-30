@@ -11,6 +11,7 @@ pub mod rating;
 mod snapshot;
 pub mod system;
 pub mod vault;
+pub mod webhooks;
 pub mod workers;
 
 use std::str::FromStr;

@@ -164,6 +164,19 @@ pub async fn reset_admin_usage(
         .ok_or_else(|| ApiError::NotFound("admin not found".into()))?;
     let _ = state
         .db
+        .clear_entity_reminders("admin", &id.to_string())
+        .await;
+    crate::webhooks::emit_structured_event(
+        &state,
+        "admin",
+        "admin.reset_usage",
+        Some(&auth.admin.username),
+        &format!("Admin '{}' usage reset by {}", updated.username, auth.admin.username),
+        serde_json::json!({ "admin_id": id, "username": updated.username }),
+    )
+    .await;
+    let _ = state
+        .db
         .insert_audit_log(
             Some(auth.admin.id),
             Some(&auth.admin.username),

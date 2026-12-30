@@ -296,7 +296,7 @@ impl AppState {
 
     pub fn workers_health_snapshot(&self) -> didvan_shared::WorkersHealthResponse {
         let mut workers = Vec::new();
-        for name in ["accounting", "cleanup", "notifications"] {
+        for name in ["accounting", "cleanup", "notifications", "webhooks"] {
             if let Some(entry) = self.worker_health.get(name) {
                 workers.push(entry.value().clone());
             } else {
