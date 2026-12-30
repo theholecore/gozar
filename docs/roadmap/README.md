@@ -10,7 +10,7 @@
 
 **۲۸ دسامبر ۲۰۲۶ · پایلوت با حساب واقعی و انتقال کامل تأیید نشده‌اند.** در ساخت محلی، مسیر قدیمی ورود مستقیم پاسارگارد را پیش از نوشتن رد می‌کند. پیش‌نمایش محلی برای پنج قالب با نمونه‌های ساختگی آزموده شده است. [انتقال آزمایشی M2](00-migration-tools.md) از پاسارگارد به SQLite موقت در مرورگر قابل اجراست. [موتور سرور](00-server-migration.md) به مقصد SQLite تازه می‌نویسد. آزمون نصب واقعی و انتقال عملیاتی هنوز باز است. ربات فروش، پرداخت و سفارش خارج از دامنه‌اند.
 
-[صف اجرای جایگزینی](00-delivery.md) ترتیب کار و [چک‌لیست پذیرش](00-pasarguard.md) شواهد لازم برای هر نصب را مشخص می‌کنند. خروجی بعدی [گزارش M1](00-migration-tools.md) از یک نسخهٔ بی‌نام نصب واقعی همراه با تطبیق تعداد ردیف‌هاست. برنامهٔ موج‌ها و شمارهٔ نسخه‌ها مجوز انتقال نیستند.
+[صف اجرای جایگزینی](00-delivery.md) ترتیب کار، [چک‌لیست پذیرش](00-pasarguard.md) شواهد لازم برای هر نصب و [ماتریس کامل شکاف امکانات](00-pasarguard-feature-gaps.md) فهرست مهندسی و زمان‌بندی تمام قابلیت‌های پاسارگارد (وبهوک، آمار سری‌زمانی، سابسکریپشن، CLI/TUI، بکاپ، RBAC، ربات همراه و چنددیتابیسی) را مشخص می‌کنند. خروجی بعدی [گزارش M1](00-migration-tools.md) از یک نسخهٔ بی‌نام نصب واقعی همراه با تطبیق تعداد ردیف‌هاست. برنامهٔ موج‌ها و شمارهٔ نسخه‌ها مجوز انتقال نیستند.
 
 ## مبنای نقشه راه
 
@@ -45,11 +45,13 @@
 | موج | نسخه هدف | فایل | تمرکز اصلی | وابستگی به `Zurvan` |
 | :--- | :--- | :--- | :--- | :--- |
 | **جایگزینی پاسارگارد** | پیش از انتقال | [00-pasarguard.md](00-pasarguard.md) | مهاجرت، برابری امکانات پنل، تداوم سرویس، بازیابی و پذیرش عملیاتی | پنل، عامل و دفتر مصرف هسته |
+| **ماتریس شکاف پاسارگارد** | موج ۱ تا ۴ | [00-pasarguard-feature-gaps.md](00-pasarguard-feature-gaps.md) | فهرست کامل و مشخصات فنی تمام امکانات غایب/ناقص در برابر پاسارگارد (وبهوک، آمار، سابسکریپشن، CLI نود، بکاپ تلگرامی، RBAC نماینده، چنددیتابیسی و SDK) | توزیع‌شده در موج‌های ۱ تا ۴ |
 | **ابزار مهاجرت و بکاپ** | P0 جایگزینی | [00-migration-tools.md](00-migration-tools.md) | راهنمای مرحله‌ای انتقال به دیدوان، حفظ لینک‌ها، تغییر دیتابیس، بکاپ زمان‌بندی‌شده و آزمون بازیابی | بازیابی هماهنگ دفتر نودها |
 | **موج ۰** | `v0.3.x` / پیش‌نیاز `v0.4.0` | [01-hardening-and-scale.md](01-hardening-and-scale.md) | رفع حفره‌های امنیتی، مخفی‌کاری پنل، Rate-Limit، بهینه‌سازی SQLite، رفع نشت حافظه، فونت آفلاین، اصلاح تمدید TLS و آپتایم زنده پنل/هسته | ندارد (فقط `didvan`) |
-| **موج ۱** | `v0.4.0` | [02-protocols-and-subscriptions.md](02-protocols-and-subscriptions.md) | اکسپوز طلاهای آماده `Zurvan` (`no_response_fallback`، `observatory`، `reverse`) + Xray v26 / Mihomo v1.19 + Clean IP/CIDR/SNI Pool + SRR/Sub Notice + جداسازی دامنه ساب + CDN/Snippets + داشبورد Quality Control | ندارد (فقط `didvan`) |
-| **موج ۲** | `v0.5.0` | [03-fleet-agent-and-resilience.md](03-fleet-agent-and-resilience.md) | تقسیم پویای سهمیه نودها + REALITY Auto-Fallback + صف دستور ریموت `didvan-agent` + Node GeoCheck + Smart IP Limit پایدار ناوگان + سوییچر اتمیک هسته (`SHA256SUMS`) + عیب‌یاب تانل از دید ایجنت + بکاپ Off-Site و وب‌هوک HMAC | حداقلی (`didvan` + `didvan-agent`) |
-| **موج ۳** | `Zurvan v0.2.1/v0.3.0` + `Didvan v0.6.0` | [04-core-zurvan-upgrades.md](04-core-zurvan-upgrades.md) | آزمون سازگاری REALITY و پوشش رگرسیون Breaker + باز کردن Edge Managed برای غیر-VLESS + `PROXY protocol v2` + REALITY ML-DSA-65 + AmneziaWG 2.0 (CPS) + Vision/`splice()` + TCP Brutal & UDP GSO + Per-User Mbps + Hot-Reload | تغییر مشترک (`Zurvan` + `didvan`) |
+| **موج ۱** | `v0.4.0` | [02-protocols-and-subscriptions.md](02-protocols-and-subscriptions.md) | اکسپوز طلاهای آماده `Zurvan` (`no_response_fallback`، `observatory`، `reverse`) + Xray v26 / Mihomo v1.19 + Clean IP/CIDR/SNI Pool + SRR/Sub Notice + جداسازی دامنه ساب + CDN/Snippets + داشبورد Quality Control + تکمیل موتور سابسکریپشن پاسارگارد (`G3`) | ندارد (فقط `didvan`) |
+| **موج ۲** | `v0.5.0` | [03-fleet-agent-and-resilience.md](03-fleet-agent-and-resilience.md) | تقسیم پویای سهمیه نودها + REALITY Auto-Fallback + صف دستور ریموت `didvan-agent` + Node GeoCheck + Smart IP Limit پایدار ناوگان + سوییچر اتمیک هسته (`SHA256SUMS`) + عیب‌یاب تانل + بکاپ Off-Site/تلگرام split + وبهوک کامل (`G1`) + آمار سری‌زمانی (`G2`) + RBAC نماینده و Bulk (`G7`) + CLI نود و تحریم‌شکن (`G4`) | حداقلی (`didvan` + `didvan-agent`) |
+| **موج ۳** | `Zurvan v0.2.1/v0.3.0` + `Didvan v0.6.0` | [04-core-zurvan-upgrades.md](04-core-zurvan-upgrades.md) | آزمون سازگاری REALITY و پوشش رگرسیون Breaker + باز کردن Edge Managed برای غیر-VLESS + `PROXY protocol v2` + REALITY ML-DSA-65 + AmneziaWG 2.0 (CPS) + Vision/`splice()` + TCP Brutal & UDP GSO + Per-User Mbps + Hot-Reload + آمار per-outbound هسته | تغییر مشترک (`Zurvan` + `didvan`) |
+| **موج ۴** | `v0.7.0` | [00-pasarguard-feature-gaps.md](00-pasarguard-feature-gaps.md) | مقیاس‌پذیری و اکوسیستم: PostgreSQL/TimescaleDB + HA/Multi-Process + SDK رسمی پایتون + سرویس همراه `didvan-bot` و احراز هویت Telegram Mini App | ندارد (`didvan` + اکوسیستم همراه) |
 
 ## نمودار وابستگی و ترتیب اجرا
 
@@ -61,9 +63,10 @@ flowchart LR
     M --> R["Restore and rollback after policy changes"]
     R --> G
     C["Core compatibility tests"] --> W3
-    W0["Wave 0: Security & Scale Hardening (didvan)"] --> W1["Wave 1: Xray v26, SRR, Clean IP & Wired Zurvan Gems (didvan)"]
-    W1 --> W2["Wave 2: Dynamic Quotas, Remote Agent, GeoCheck & Off-Site Backup (didvan + agent)"]
+    W0["Wave 0: Security & Scale Hardening (didvan)"] --> W1["Wave 1: Xray v26, SRR, Clean IP, Sub Parity & Wired Zurvan Gems (didvan)"]
+    W1 --> W2["Wave 2: Quotas, Agent CLI, Webhooks/Stats, RBAC & Off-Site/TG Backup"]
     W2 --> W3["Wave 3: Non-VLESS Managed Edge, PROXYv2, ML-DSA-65, AWG 2.0 & Brutal (Zurvan + didvan)"]
+    W2 --> W4["Wave 4: PostgreSQL/TimescaleDB, HA, Python SDK & Companion Bot/MiniApp"]
 ```
 
 ## ماتریس اولویت‌بندی (اثر واقعی در برابر هزینه)
@@ -88,12 +91,19 @@ flowchart LR
 | **P2** | باندل آفلاین `Geist`/`Geist Mono`/`Vazirmatn` + نام گروه قابل تنظیم در Clash/Mihomo + آپتایم زنده پنل/هسته | ۰ | بالا (ایران/مخفی‌کاری/پایش) | کم |
 | **P2** | AmneziaWG 2.0 (`I1–I5` CPS + `S3/S4` + `H1–H4` range) + TCP Brutal + UDP GSO + Vision/`splice()` | ۳ | بالا (سرعت و موبایل) | بالا |
 | **P2** | صف دستور ریموت `didvan-agent` + سوییچر اتمیک هسته (`SHA256SUMS`) + عیب‌یاب تانل از دید ایجنت + GeoCheck | ۲ | بالا (عملیات ناوگان) | متوسط |
-| **P2** | وضعیت و توزیع ۱-کلیکی Rule-Setهای ایران + Per-User Mbps Limit + HMAC Webhooks + Hot-Reload بدون قطعی | ۲ و ۳ | بالا | متوسط |
+| **P1** | موتور کامل وبهوک و اعلان (`G1`: صف پایدار، امضای HMAC، پروکسی، آستانهٔ درصد/روز مانده، رویدادهای کامل CRUD، تاپیک تلگرام) | ۲ | بسیار بالا (ربات فروش و اتوماسیون) | متوسط |
+| **P1** | تکمیل موتور سابسکریپشن (`G3`: فرمت‌های Outline/WG/Clash Meta/Xray، متغیرهای شمسی/سفارشی، کاتالوگ اپ، قالب کامل JSON/YAML، برندینگ نماینده، سیاست HWID) | ۱ | بسیار بالا (تجربهٔ کاربر و مهاجرت) | متوسط |
+| **P1** | آمار سری‌زمانی چندبعدی (`G2`: تعداد آنلاین/منقضی/لیمیت، IPهای آنلاین per-node، مصرف ادمین و outbound، Rollup/Retention پلکانی) | ۲ و ۳ | بالا (پایش تولید و نمایندگان) | متوسط |
+| **P1** | RBAC ریزدانه با Scope `NONE/OWN/ALL` + `RoleLimits/RoleAccess` + عملیات گروهی تکمیلی + ریست سالانه/rolling و سیاست `on_hold` (`G7`) | ۲ | بسیار بالا (مدیریت نمایندگان) | متوسط |
+| **P1** | CLI کامل نود (`didvan-node`) + تحریم‌شکن `mirror.sh`/Air-Gapped + بکاپ تلگرامی split با پروکسی + بازیابی `--fresh` (`G4/G5`) | ۲ | بسیار بالا (عملیات ایران و DR) | متوسط |
+| **P1** | PostgreSQL/TimescaleDB + SDK رسمی پایتون `didvan-sdk` + OpenAPI خودکار (`G8.1/G8.5`) | ۴ | بسیار بالا (مقیاس بالا و اکوسیستم) | بالا |
+| **P2** | وضعیت و توزیع ۱-کلیکی Rule-Setهای ایران + Per-User Mbps Limit + Hot-Reload بدون قطعی + TUI و `generate-temp-key` | ۲ و ۳ | بالا | متوسط |
+| **P2** | سرویس همراه `didvan-bot` (ربات تلگرام مدیریتی/کاربری جدا از هسته پنل) + احراز هویت Telegram Mini App + معماری HA/Multi-Process (`G6/G8.2`) | ۴ | بالا (بدون bloat کردن کنترل‌پلین) | بالا |
 
 ## خط قرمزها — چیزهایی که عمداً اضافه نمی‌شوند (Anti-Bloat)
 
 برای جلوگیری از سنگین شدن، افت امنیت و تکرار اشتباهات پنل‌های دیگر، این موارد خارج از محدوده پروژه می‌مانند:
-1. **سیستم فروش، کیف‌پول، درگاه پرداخت و ربات تلگرام سنگین داخل پنل:** خلاف معماری Clean Control Plane است؛ Provisioning API + HMAC Webhooks جایگزین تمیز و امن آن است.
+1. **سیستم فروش، کیف‌پول، درگاه پرداخت و ربات تلگرام سنگین داخل پروسهٔ پنل:** خلاف معماری Clean Control Plane است؛ Provisioning API + HMAC Webhooks + SDK رسمی پایتون + سرویس همراه اختیاری (`didvan-bot`) جایگزین تمیز و امن آن است.
 2. **پیاده‌سازی `XDRIVE` (تانل روی Google Drive / S3) داخل `Zurvan`:** هزینه نگهداری بالا، وابستگی شکننده به APIهای بیرونی و ریسک مسدودسازی اکانت؛ فقط در قطعی کامل ۱۰۰٪ اینترنت توجیه دارد.
 3. **موتور اسکریپت `Lua` داخل Finalmask:** سطح حمله بالا و سربار پردازشی؛ فیلترهای ساخت‌یافته (`fragment`, `noise`, `header-custom`, `sudoku v2`, `xdns`, `turn`) امن‌تر و سریع‌ترند.
 4. **بازنویسی تانل‌های خام سرور-به-سرور (`Backhaul` / `Paqet` / `Waterwall`) داخل `Zurvan`:** راه درست، سازگاری کامل با آن‌ها از طریق `PROXY protocol v2` + `Reverse Tunnel` + `Relay Chain` است.
