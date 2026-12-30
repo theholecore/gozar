@@ -215,6 +215,6 @@ bash packaging/package-release.sh
 
 منتشرشده تحت لایسنس **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)).
 
-گذر یک فورک عمومی از [Didvan](https://github.com/Zurvan-Core/Didvan) برای هسته [thehole](https://github.com/theholecore/thehole) است و تحت AGPL-3.0 توسعه داده می‌شود.
+گذر بر پایهٔ [Didvan](https://github.com/Zurvan-Core/Didvan) ساخته شده است، برای هسته [thehole](https://github.com/theholecore/thehole) نگهداری می‌شود و تحت AGPL-3.0 توسعه داده می‌شود.
 
 </div>

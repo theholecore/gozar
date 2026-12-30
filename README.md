@@ -229,4 +229,4 @@ Full bilingual documentation and interactive guides are hosted at **[https://the
 
 Licensed under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)).
 
-Gozar is a public fork of [Didvan](https://github.com/Zurvan-Core/Didvan) maintained for [thehole](https://github.com/theholecore/thehole), modified under AGPL-3.0.
+Gozar is based on [Didvan](https://github.com/Zurvan-Core/Didvan), maintained for [thehole](https://github.com/theholecore/thehole), and modified under AGPL-3.0.
