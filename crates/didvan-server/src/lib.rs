@@ -8,6 +8,7 @@ pub mod routes;
 pub mod share_uri;
 mod split_pair;
 pub mod state;
+pub mod sub_engine;
 pub mod sync;
 pub mod telemetry;
 pub mod webhooks;
@@ -107,6 +108,18 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/public/sub/{token}/usage",
             get(routes::analytics::public_sub_usage),
+        )
+        .route(
+            "/api/v1/public/sub/{token}/apps",
+            get(routes::sub_parity::public_sub_apps),
+        )
+        .route(
+            "/api/v1/public/sub/{token}/info",
+            get(routes::subscriptions::public_portal_data),
+        )
+        .route(
+            "/api/v1/public/sub/{token}/raw",
+            get(routes::sub_parity::public_sub_raw),
         )
         .route("/assets/{*path}", get(assets::serve_public_asset))
         .route("/logo.svg", get(assets::serve_public_asset))

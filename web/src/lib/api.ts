@@ -1582,3 +1582,133 @@ export const webhooksApi = {
       body: JSON.stringify(req),
     }),
 };
+
+export interface SubRuleConfig {
+  pattern: string;
+  target: string;
+  response_headers: Record<string, string>;
+}
+
+export interface SubFormatEnable {
+  raw: boolean;
+  base64: boolean;
+  xray: boolean;
+  wireguard: boolean;
+  singbox: boolean;
+  clash: boolean;
+  clash_meta: boolean;
+  outline: boolean;
+  zurvan: boolean;
+}
+
+export interface SubDownloadLink {
+  name: string;
+  url: string;
+  language: string;
+}
+
+export interface SubApplicationConfig {
+  name: string;
+  icon_url: string;
+  import_url: string;
+  description: Record<string, string>;
+  recommended: boolean;
+  show_when_hwid_enabled: boolean;
+  platform: string;
+  download_links: SubDownloadLink[];
+}
+
+export interface CustomVariableEntry {
+  key: string;
+  value: string;
+}
+
+export interface HwidPolicySettings {
+  enabled: boolean;
+  forced: boolean;
+  require_hwid_for_manual_sub: boolean;
+  fallback_limit: number | null;
+  min_limit: number | null;
+  max_limit: number | null;
+}
+
+export interface AdvancedSubSettings {
+  url_prefix: string;
+  announce_url: string;
+  header_placement: string;
+  response_headers: Record<string, string>;
+  rules: SubRuleConfig[];
+  manual_sub_request: SubFormatEnable;
+  applications: SubApplicationConfig[];
+  allow_browser_config: boolean;
+  disable_sub_template: boolean;
+  clients_limit: number;
+  custom_variables: CustomVariableEntry[];
+  hwid: HwidPolicySettings;
+}
+
+export interface AdminSubBranding {
+  admin_id: string;
+  sub_domain: string;
+  sub_template: string;
+  profile_title: string;
+  support_url: string;
+  custom_variables: CustomVariableEntry[];
+}
+
+export interface FullClientTemplate {
+  id: string;
+  name: string;
+  template_type: string;
+  content: string;
+  is_default: boolean;
+  updated_at: string;
+}
+
+export interface UpsertFullClientTemplateRequest {
+  id?: string | null;
+  name: string;
+  template_type: string;
+  content: string;
+  is_default: boolean;
+}
+
+export const subParityApi = {
+  getAdvancedSettings: () =>
+    apiFetch<AdvancedSubSettings>("/subscriptions/advanced-settings"),
+  saveAdvancedSettings: (req: AdvancedSubSettings) =>
+    apiFetch<AdvancedSubSettings>("/subscriptions/advanced-settings", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  getAdminBranding: (adminId: string) =>
+    apiFetch<AdminSubBranding>(`/admins/${adminId}/sub-branding`),
+  saveAdminBranding: (adminId: string, req: AdminSubBranding) =>
+    apiFetch<AdminSubBranding>(`/admins/${adminId}/sub-branding`, {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  listFullTemplates: () =>
+    apiFetch<FullClientTemplate[]>("/full-client-templates"),
+  upsertFullTemplate: (req: UpsertFullClientTemplateRequest) =>
+    apiFetch<FullClientTemplate>("/full-client-templates", {
+      method: "PUT",
+      body: JSON.stringify(req),
+    }),
+  deleteFullTemplate: (id: string) =>
+    apiFetch<void>(`/full-client-templates/${id}`, { method: "DELETE" }),
+  resetUserDevices: (userId: string) =>
+    apiFetch<{ removed: number }>(`/subscriptions/${userId}/devices/reset`, {
+      method: "POST",
+    }),
+  publicSubApps: async (token: string): Promise<SubApplicationConfig[]> => {
+    const resp = await fetch(
+      `/api/v1/public/sub/${encodeURIComponent(token)}/apps`,
+      { credentials: "omit" },
+    );
+    if (!resp.ok) {
+      return [];
+    }
+    return (await resp.json()) as SubApplicationConfig[];
+  },
+};

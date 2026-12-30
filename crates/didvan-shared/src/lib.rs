@@ -1639,3 +1639,170 @@ pub struct WebhookOutboxItem {
     pub created_at: String,
     pub updated_at: String,
 }
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct SubRuleConfig {
+    pub pattern: String,
+    pub target: String,
+    pub response_headers: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct SubFormatEnable {
+    pub raw: bool,
+    pub base64: bool,
+    pub xray: bool,
+    pub wireguard: bool,
+    pub singbox: bool,
+    pub clash: bool,
+    pub clash_meta: bool,
+    pub outline: bool,
+    pub zurvan: bool,
+}
+
+impl Default for SubFormatEnable {
+    fn default() -> Self {
+        Self {
+            raw: true,
+            base64: true,
+            xray: true,
+            wireguard: true,
+            singbox: true,
+            clash: true,
+            clash_meta: true,
+            outline: true,
+            zurvan: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct SubDownloadLink {
+    pub name: String,
+    pub url: String,
+    pub language: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct SubApplicationConfig {
+    pub name: String,
+    pub icon_url: String,
+    pub import_url: String,
+    pub description: std::collections::BTreeMap<String, String>,
+    pub recommended: bool,
+    pub show_when_hwid_enabled: bool,
+    pub platform: String,
+    pub download_links: Vec<SubDownloadLink>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct CustomVariableEntry {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct HwidPolicySettings {
+    pub enabled: bool,
+    pub forced: bool,
+    pub require_hwid_for_manual_sub: bool,
+    pub fallback_limit: Option<u16>,
+    pub min_limit: Option<u16>,
+    pub max_limit: Option<u16>,
+}
+
+impl Default for HwidPolicySettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            forced: false,
+            require_hwid_for_manual_sub: false,
+            fallback_limit: None,
+            min_limit: None,
+            max_limit: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct AdvancedSubSettings {
+    pub url_prefix: String,
+    pub announce_url: String,
+    pub header_placement: String,
+    pub response_headers: std::collections::BTreeMap<String, String>,
+    pub rules: Vec<SubRuleConfig>,
+    pub manual_sub_request: SubFormatEnable,
+    pub applications: Vec<SubApplicationConfig>,
+    pub allow_browser_config: bool,
+    pub disable_sub_template: bool,
+    pub clients_limit: u16,
+    pub custom_variables: Vec<CustomVariableEntry>,
+    pub hwid: HwidPolicySettings,
+}
+
+impl Default for AdvancedSubSettings {
+    fn default() -> Self {
+        Self {
+            url_prefix: String::new(),
+            announce_url: String::new(),
+            header_placement: "header".to_owned(),
+            response_headers: std::collections::BTreeMap::new(),
+            rules: Vec::new(),
+            manual_sub_request: SubFormatEnable::default(),
+            applications: Vec::new(),
+            allow_browser_config: true,
+            disable_sub_template: false,
+            clients_limit: 10,
+            custom_variables: Vec::new(),
+            hwid: HwidPolicySettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct AdminSubBranding {
+    pub admin_id: Uuid,
+    pub sub_domain: String,
+    pub sub_template: String,
+    pub profile_title: String,
+    pub support_url: String,
+    pub custom_variables: Vec<CustomVariableEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[ts(export)]
+pub struct FullClientTemplate {
+    pub id: Uuid,
+    pub name: String,
+    pub template_type: String,
+    pub content: String,
+    pub is_default: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct UpsertFullClientTemplateRequest {
+    pub id: Option<Uuid>,
+    pub name: String,
+    pub template_type: String,
+    pub content: String,
+    #[serde(default)]
+    pub is_default: bool,
+}

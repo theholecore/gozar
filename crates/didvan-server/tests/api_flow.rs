@@ -3009,3 +3009,305 @@ async fn g1_structured_webhooks_hmac_outbox_and_thresholds_flow()
 
     Ok(())
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn g3_sub_rules_formats_apps_templates_branding_and_hwid_flow()
+-> Result<(), Box<dyn std::error::Error>> {
+    use serde_json::json;
+    let (app, state) = test_app_with_state().await;
+    let (cookie, login) = admin_session(&app).await?;
+    let csrf = login.csrf_token.as_str();
+
+    let created_ss = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "inbounds",
+        json!({
+            "tag": "ss-g3-8388",
+            "allow_all_users": true,
+            "protocol": "shadowsocks",
+            "listen": "0.0.0.0",
+            "port": 8388,
+            "settings_json": "{\"method\":\"chacha20-ietf-poly1305\"}",
+            "tls_json": "{}",
+            "transport_json": "{}",
+            "sniff_enabled": false,
+            "is_enabled": true
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    assert_eq!(created_ss["tag"], "ss-g3-8388");
+
+    let created_wg = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "inbounds",
+        json!({
+            "tag": "wg-g3-51820",
+            "allow_all_users": true,
+            "protocol": "wire-guard",
+            "listen": "0.0.0.0",
+            "port": 51820,
+            "settings_json": "{\"public_key\":\"dGVzdC1zZXJ2ZXItcHVibGljLWtleS0wMDAwMDAwMDAwMDAw\"}",
+            "tls_json": "{}",
+            "transport_json": "{}",
+            "sniff_enabled": false,
+            "is_enabled": true
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    assert_eq!(created_wg["tag"], "wg-g3-51820");
+
+    let _saved_hosts = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "hosts",
+        json!({
+            "version": 0,
+            "hosts": [
+                {
+                    "id": uuid::Uuid::new_v4(),
+                    "inbound_id": created_ss["id"],
+                    "profile": { "remark": "SS Outline", "addresses": ["ss.g3.test"] }
+                },
+                {
+                    "id": uuid::Uuid::new_v4(),
+                    "inbound_id": created_wg["id"],
+                    "profile": { "remark": "WG Edge", "addresses": ["wg.g3.test"] }
+                }
+            ]
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+
+    let user = state
+        .db
+        .create_user(
+            "g3_sub_user",
+            None,
+            "active",
+            10_737_418_240,
+            Some(chrono::Utc::now() + chrono::Duration::days(30)),
+            None,
+            0,
+            "g3-sub-token",
+            "none",
+            None,
+        )
+        .await?;
+
+    let save_adv = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "subscriptions/advanced-settings",
+        json!({
+            "url_prefix": "",
+            "announce_url": "https://status.didvan.test",
+            "header_placement": "body_start",
+            "response_headers": { "X-Custom-Brand": "DidvanG3" },
+            "rules": [
+                { "pattern": "BadScraper/*", "target": "block", "response_headers": {} },
+                { "pattern": "OutlineClient/*", "target": "outline", "response_headers": {} }
+            ],
+            "manual_sub_request": {
+                "raw": false,
+                "base64": true,
+                "xray": true,
+                "wireguard": true,
+                "singbox": true,
+                "clash": true,
+                "clash_meta": true,
+                "outline": true,
+                "zurvan": true
+            },
+            "applications": [
+                {
+                    "name": "Happ HWID",
+                    "icon_url": "",
+                    "import_url": "happ://add/{url}",
+                    "description": { "en": "Supports HWID" },
+                    "recommended": true,
+                    "show_when_hwid_enabled": true,
+                    "platform": "ios",
+                    "download_links": []
+                },
+                {
+                    "name": "Legacy App",
+                    "icon_url": "",
+                    "import_url": "legacy://{url}",
+                    "description": { "en": "No HWID" },
+                    "recommended": false,
+                    "show_when_hwid_enabled": false,
+                    "platform": "windows",
+                    "download_links": []
+                }
+            ],
+            "allow_browser_config": true,
+            "disable_sub_template": false,
+            "clients_limit": 10,
+            "custom_variables": [
+                { "key": "BRAND_TAG", "value": "G3PRO" }
+            ],
+            "hwid": {
+                "enabled": true,
+                "forced": false,
+                "require_hwid_for_manual_sub": false,
+                "fallback_limit": 2,
+                "min_limit": 1,
+                "max_limit": 5
+            }
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(save_adv["header_placement"], "body_start");
+
+    let blocked = app
+        .clone()
+        .oneshot(
+            Request::get("/sub/g3-sub-token")
+                .header(header::USER_AGENT, "BadScraper/1.0")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
+
+    let disabled_raw = app
+        .clone()
+        .oneshot(
+            Request::get("/sub/g3-sub-token?format=raw")
+                .header(header::USER_AGENT, "v2rayNG/1.8")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(disabled_raw.status(), StatusCode::FORBIDDEN);
+
+    let outline_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/sub/g3-sub-token?format=outline")
+                .header(header::USER_AGENT, "OutlineClient/2.0")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(outline_resp.status(), StatusCode::OK);
+    assert_eq!(
+        outline_resp
+            .headers()
+            .get("x-custom-brand")
+            .and_then(|v| v.to_str().ok()),
+        Some("DidvanG3")
+    );
+    let outline_bytes = axum::body::to_bytes(outline_resp.into_body(), 1_048_576).await?;
+    let outline_json: serde_json::Value = serde_json::from_slice(&outline_bytes)?;
+    assert_eq!(outline_json["server_port"], 8388);
+    assert_eq!(outline_json["method"], "chacha20-ietf-poly1305");
+
+    let wg_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/sub/g3-sub-token?format=wireguard")
+                .header(header::USER_AGENT, "WireGuard/1.0")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(wg_resp.status(), StatusCode::OK);
+    let wg_bytes = axum::body::to_bytes(wg_resp.into_body(), 1_048_576).await?;
+    let wg_text = String::from_utf8_lossy(&wg_bytes);
+    assert!(wg_text.contains("[Interface]"));
+
+    let apps_resp = app
+        .clone()
+        .oneshot(Request::get("/api/v1/public/sub/g3-sub-token/apps").body(Body::empty())?)
+        .await?;
+    assert_eq!(apps_resp.status(), StatusCode::OK);
+    let apps_bytes = axum::body::to_bytes(apps_resp.into_body(), 1_048_576).await?;
+    let apps: Vec<didvan_shared::SubApplicationConfig> = serde_json::from_slice(&apps_bytes)?;
+    assert_eq!(apps.len(), 1);
+    assert_eq!(apps[0].name, "Happ HWID");
+
+    let tpl = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "full-client-templates",
+        json!({
+            "name": "SingBox Custom",
+            "template_type": "singbox_subscription",
+            "content": "{\"outbounds\": []}",
+            "is_default": true
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    let tpl_id = tpl["id"].as_str().ok_or("missing template id")?.to_owned();
+
+    let list_tpl = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::GET,
+        "full-client-templates",
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(list_tpl.as_array().map(Vec::len), Some(1));
+
+    let del_tpl = app
+        .clone()
+        .oneshot(
+            Request::delete(format!("/api/v1/full-client-templates/{tpl_id}"))
+                .header(header::COOKIE, &cookie)
+                .header("x-csrf-token", csrf)
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(del_tpl.status(), StatusCode::NO_CONTENT);
+
+    let brand = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        &format!("admins/{}/sub-branding", login.admin.id),
+        json!({
+            "admin_id": login.admin.id,
+            "sub_domain": "sub.g3.example",
+            "sub_template": "",
+            "profile_title": "Admin {BRAND_TAG} {JALALI_EXPIRE_DATE}",
+            "support_url": "https://t.me/admin_g3",
+            "custom_variables": []
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(brand["support_url"], "https://t.me/admin_g3");
+
+    let reset_dev = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        &format!("subscriptions/{}/devices/reset", user.id),
+        serde_json::Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(reset_dev["removed"], 0);
+
+    Ok(())
+}

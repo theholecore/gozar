@@ -1,4 +1,5 @@
 import { ClientTemplates, templateQuery } from "@/components/client-templates";
+import { SubEnginePanels } from "@/components/sub-engine-panels";
 import { SubscriptionActivity } from "@/components/subscription-activity";
 import { AppSelect } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -166,6 +167,11 @@ export function SubscriptionsPage() {
       </motion.div>
 
       <InlineAlert message={errorMsg} onDismiss={() => setErrorMsg(null)} />
+      {canSubSettings && (
+        <motion.div variants={STAGGER_ITEM}>
+          <SubEnginePanels enabled={canSubSettings} />
+        </motion.div>
+      )}
       {canSubSettings && (
         <motion.div variants={STAGGER_ITEM}>
           <Card className="p-4 space-y-3">
@@ -524,15 +530,22 @@ export function SubscriptionsPage() {
                       "raw",
                       "base64",
                       "clash",
+                      "clash_meta",
                       "singbox",
                       "zurvan",
                       "xray",
+                      "outline",
+                      "wireguard",
                     ].map((value) => ({
                       value,
                       label:
                         value === "xray"
                           ? "Xray · Split-IP"
-                          : value.toUpperCase(),
+                          : value === "clash_meta"
+                            ? "Clash Meta"
+                            : value === "wireguard"
+                              ? "WireGuard"
+                              : value.toUpperCase(),
                     })),
                   ]}
                 />

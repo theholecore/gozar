@@ -9,6 +9,7 @@ pub mod ops;
 pub mod proxy;
 pub mod rating;
 mod snapshot;
+pub mod subscriptions;
 pub mod system;
 pub mod vault;
 pub mod webhooks;

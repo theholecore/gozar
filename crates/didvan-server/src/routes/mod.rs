@@ -13,6 +13,7 @@ pub mod proxy;
 pub mod quality_control;
 mod resilience;
 pub mod smart_routing;
+pub mod sub_parity;
 pub mod subscriptions;
 pub mod system;
 mod templates;
@@ -67,6 +68,14 @@ pub fn api_router() -> Router<AppState> {
             get(templates::list).put(templates::save),
         )
         .route(
+            "/full-client-templates",
+            get(sub_parity::list_full_templates).put(sub_parity::upsert_full_template),
+        )
+        .route(
+            "/full-client-templates/{id}",
+            delete(sub_parity::delete_full_template),
+        )
+        .route(
             "/access-profiles",
             get(management::profiles).put(management::save),
         )
@@ -79,6 +88,10 @@ pub fn api_router() -> Router<AppState> {
         .route("/admins/{id}", delete(auth::delete_admin))
         .route("/admins/{id}/usage", get(analytics::admin_usage))
         .route("/admins/{id}/reset-usage", post(analytics::reset_admin_usage))
+        .route(
+            "/admins/{id}/sub-branding",
+            get(sub_parity::get_admin_branding).put(sub_parity::save_admin_branding),
+        )
         .route("/audit-logs", get(auth::list_audit_logs))
         .route("/zurvan/status", get(zurvan::status))
         .route("/zurvan/start", post(zurvan::start_core))
@@ -166,12 +179,20 @@ pub fn api_router() -> Router<AppState> {
             get(subscriptions::get_sub_settings).put(subscriptions::save_sub_settings),
         )
         .route(
+            "/subscriptions/advanced-settings",
+            get(sub_parity::get_advanced_sub_settings).put(sub_parity::save_advanced_sub_settings),
+        )
+        .route(
             "/subscriptions/{id}",
             delete(subscriptions::delete_subscription),
         )
         .route(
             "/subscriptions/{id}/activity",
             get(devices::activity).put(devices::update),
+        )
+        .route(
+            "/subscriptions/{id}/devices/reset",
+            post(sub_parity::reset_user_devices),
         )
         .route(
             "/subscriptions/{token}/uris",

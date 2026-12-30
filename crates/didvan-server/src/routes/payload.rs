@@ -9,7 +9,7 @@ pub(super) fn supports(ib: &InboundRecord, format: &str) -> bool {
         "xray" => {
             (split || crate::share_uri::has_xray_overrides(&ib.transport_json)) && proto == "vless"
         }
-        "clash" | "singbox" => {
+        "clash" | "clash_meta" | "singbox" => {
             if split {
                 return false;
             }
@@ -18,13 +18,15 @@ pub(super) fn supports(ib: &InboundRecord, format: &str) -> bool {
                     let tr = serde_json::from_str(&ib.transport_json).unwrap_or(Value::Null);
                     let net = crate::share_uri::normalized_uri_network(&tr);
                     matches!(net, "tcp" | "ws" | "grpc")
-                        || (format == "singbox" && net == "httpupgrade")
+                        || (matches!(format, "singbox" | "clash_meta") && net == "httpupgrade")
                 }
                 "shadowsocks" | "tuic" | "hysteria2" => true,
-                "any-tls" => format == "singbox",
+                "any-tls" => matches!(format, "singbox" | "clash_meta"),
                 _ => false,
             }
         }
+        "outline" => proto == "shadowsocks",
+        "wireguard" => proto == "wire-guard",
         "raw" | "base64" | "zurvan" => true,
         _ => false,
     }
@@ -133,7 +135,12 @@ pub(super) fn valid(format: &str, body: &str, count: usize) -> bool {
             .is_some_and(|s| valid("raw", &s, count)),
         "singbox" => serde_json::from_str(body).is_ok_and(|v| valid_routes(&v, count)),
         "zurvan" => toml::from_str(body).is_ok_and(|v| valid_routes(&v, count)),
-        "clash" => serde_yaml::from_str::<Value>(body).is_ok_and(|v| valid_clash(&v, count)),
+        "clash" | "clash_meta" => {
+            serde_yaml::from_str::<Value>(body).is_ok_and(|v| valid_clash(&v, count))
+        }
+        "outline" => serde_json::from_str::<Value>(body)
+            .is_ok_and(|v| v.get("server").and_then(Value::as_str).is_some()),
+        "wireguard" => body.contains("[Interface]") && body.contains("[Peer]"),
         "xray" => serde_json::from_str::<Value>(body).is_ok_and(|v| {
             let rows = v
                 .as_array()

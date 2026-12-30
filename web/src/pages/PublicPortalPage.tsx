@@ -29,7 +29,7 @@ import { useI18n } from "@/lib/i18n";
 import { CountryFlag } from "@/components/ui/country-flag";
 import { CopyableField } from "@/components/ui/origin-inputs";
 import { Badge, Button, Card, InlineAlert, Input } from "@/components/ui/primitives";
-import { getBasePath, proxyApi, type ShareUriItem } from "@/lib/api";
+import { getBasePath, proxyApi, subParityApi, type ShareUriItem } from "@/lib/api";
 import {
   EASE_OUT,
   SPRING_RAIL,
@@ -39,7 +39,7 @@ import {
 } from "@/lib/motion";
 import { copyToClipboard, formatBytes, formatLabel } from "@/lib/utils";
 
-type SubFormatKey = "auto" | "base64" | "clash" | "singbox" | "zurvan" | "raw" | "xray";
+type SubFormatKey = "auto" | "base64" | "clash" | "clash_meta" | "singbox" | "zurvan" | "raw" | "xray" | "outline" | "wireguard";
 type PlatformKey = "all" | "ios" | "android" | "windows" | "macos" | "linux";
 
 interface FormatOption {
@@ -60,9 +60,12 @@ const FORMAT_OPTIONS: FormatOption[] = [
   { key: "auto", label: "Auto", extension: "txt" },
   { key: "base64", label: "Base64", extension: "txt" },
   { key: "clash", label: "Clash", extension: "yaml" },
+  { key: "clash_meta", label: "Clash Meta", extension: "yaml" },
   { key: "singbox", label: "Sing-Box", extension: "json" },
   { key: "xray", label: "Xray Split-IP", extension: "json" },
   { key: "zurvan", label: "Zurvan", extension: "toml" },
+  { key: "outline", label: "Outline", extension: "json" },
+  { key: "wireguard", label: "WireGuard", extension: "conf" },
   { key: "raw", label: "Raw", extension: "txt" },
 ];
 
@@ -271,6 +274,12 @@ export function PublicPortalPage({ token }: { token: string }) {
     enabled: token.trim().length > 0,
   });
 
+  const configuredAppsQuery = useQuery({
+    queryKey: ["public-portal-apps", token],
+    queryFn: () => subParityApi.publicSubApps(token),
+    enabled: token.trim().length > 0,
+  });
+
   useEffect(() => {
     const title = data?.profile_title?.trim();
     if (title) {
@@ -301,9 +310,32 @@ export function PublicPortalPage({ token }: { token: string }) {
 
   const splitCount = data?.uris.filter((u) => u.uri.includes("downloadSettings")).length ?? 0;
   const onlySplit = splitCount > 0 && splitCount === data?.uris.length;
-  const visibleApps = CLIENT_APPS.filter((app) =>
+  const configuredApps: ClientAppItem[] = useMemo(() => {
+    const items = configuredAppsQuery.data ?? [];
+    if (items.length === 0) return CLIENT_APPS;
+    return items.map((item, idx) => {
+      const plat = item.platform.trim().toLowerCase();
+      const platforms: PlatformKey[] =
+        plat === "ios" || plat === "android" || plat === "windows" || plat === "macos" || plat === "linux"
+          ? [plat]
+          : ["ios", "android", "windows", "macos", "linux"];
+      return {
+        id: `${item.name}-${idx}`,
+        name: item.name,
+        platforms,
+        platformLabel: item.platform || "Cross-Platform",
+        buildHref: (subUrl, profileName) =>
+          item.import_url
+            .replaceAll("{url}", encodeURIComponent(subUrl))
+            .replaceAll("{SUB_URL}", encodeURIComponent(subUrl))
+            .replaceAll("{RAW_SUB_URL}", subUrl)
+            .replaceAll("{PROFILE_NAME}", encodeURIComponent(profileName)),
+      };
+    });
+  }, [configuredAppsQuery.data]);
+  const visibleApps = configuredApps.filter((app) =>
     (selectedPlatform === "all" || app.platforms.includes(selectedPlatform)) &&
-    (!onlySplit || app.id === "zurvan" || app.id === "v2rayng")
+    (!onlySplit || configuredApps !== CLIENT_APPS || app.id === "zurvan" || app.id === "v2rayng")
   );
 
   if (isLoading) {

@@ -621,14 +621,33 @@ pub(super) fn render_payload(
     inbounds: &[didvan_shared::InboundRecord],
     bindings: &[didvan_shared::UserInboundBinding],
 ) -> (&'static str, String) {
-    if format == "base64" || format == "raw" {
+    if format == "outline" {
+        return (
+            "application/json; charset=utf-8",
+            crate::sub_engine::render_outline_payload(host, sub, inbounds, bindings)
+                .unwrap_or_default(),
+        );
+    }
+    if format == "wireguard" {
+        return (
+            "text/plain; charset=utf-8",
+            crate::sub_engine::render_wireguard_payload(host, sub, inbounds, bindings)
+                .unwrap_or_default(),
+        );
+    }
+    let normalized_format = if format == "clash_meta" {
+        "clash"
+    } else {
+        format
+    };
+    if normalized_format == "base64" || normalized_format == "raw" {
         use base64::Engine;
         let raw = build_share_uris(host, None, sub, inbounds, bindings)
             .into_iter()
             .map(|u| u.uri)
             .collect::<Vec<_>>()
             .join("\n");
-        if format == "raw" {
+        if normalized_format == "raw" {
             ("text/plain; charset=utf-8", raw)
         } else {
             (
@@ -638,7 +657,7 @@ pub(super) fn render_payload(
         }
     } else {
         render_subscription(
-            format,
+            normalized_format,
             host,
             None,
             sub,
@@ -697,29 +716,6 @@ pub(super) fn build_sub_headers(
     headers
 }
 
-fn build_sub_response(
-    sub: &SubscriptionProfile,
-    content_type: &str,
-    body: String,
-    interval: u8,
-    settings: &SubSettings,
-) -> Response {
-    let mut resp = body.into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    for (name, value) in build_sub_headers(sub, content_type, interval, settings) {
-        if let (Ok(k), Ok(v)) = (
-            header::HeaderName::from_bytes(name.as_bytes()),
-            HeaderValue::from_str(&value),
-        ) {
-            resp.headers_mut().insert(k, v);
-        }
-    }
-    resp
-}
-
 pub async fn public_sub_endpoint(
     State(state): State<AppState>,
     method: axum::http::Method,
@@ -732,7 +728,26 @@ pub async fn public_sub_endpoint(
         return super::legacy::download(State(state), method, headers, uri, Query(query)).await;
     }
     if is_browser_request(&headers, &query) {
-        return Ok(crate::assets::serve_public_sub_html());
+        let adv = state
+            .db
+            .load_advanced_sub_settings()
+            .await
+            .unwrap_or_default();
+        if !adv.disable_sub_template {
+            if let Some(html) = crate::sub_engine::load_custom_sub_html(None) {
+                return Ok((
+                    [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    html,
+                )
+                    .into_response());
+            }
+            return Ok(crate::assets::serve_public_sub_html());
+        }
+        if !adv.allow_browser_config {
+            return Err(ApiError::Forbidden(
+                "browser config access is disabled".into(),
+            ));
+        }
     }
     let sub = state
         .db
@@ -764,7 +779,41 @@ pub(super) async fn render_download(
     }
     let bindings = state.db.user_inbound_bindings(sub.id).await?;
     let host = resolve_panel_host(None, headers, uri);
-    let raw_format = subscription_format(query, headers);
+    let adv_settings = state
+        .db
+        .load_advanced_sub_settings()
+        .await
+        .unwrap_or_default();
+    let ua_raw = headers
+        .get(header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let matched_rule = crate::sub_engine::match_sub_rule(ua_raw, &adv_settings.rules);
+    if let Some(rule) = matched_rule
+        && rule.target == "block"
+    {
+        return Err(ApiError::Forbidden(
+            "client user-agent blocked by subscription rule".into(),
+        ));
+    }
+    let manual_requested = query
+        .format
+        .as_deref()
+        .is_some_and(|f| !f.trim().is_empty());
+    let raw_format = if manual_requested {
+        subscription_format(query, headers)
+    } else if let Some(rule) = matched_rule {
+        rule.target.as_str()
+    } else {
+        subscription_format(query, headers)
+    };
+    if manual_requested
+        && !crate::sub_engine::is_manual_format_enabled(&adv_settings, raw_format)
+    {
+        return Err(ApiError::Forbidden(format!(
+            "manual subscription format '{raw_format}' is disabled"
+        )));
+    }
     let template = resolve_template(state, raw_format).await?;
     let format = template.as_ref().map_or(raw_format, |t| t.format.as_str());
     if active_user {
@@ -798,7 +847,65 @@ pub(super) async fn render_download(
         )
             .into_response());
     }
-    let sub_settings = load_sub_settings(state).await;
+    let mut sub_settings = load_sub_settings(state).await;
+    let owner_admin = state
+        .db
+        .get_user_by_id(sub.id)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|u| u.owner_admin_id);
+    let (admin_username, admin_branding) = if let Some(aid) = owner_admin {
+        let adm_name = state
+            .db
+            .get_admin_by_id(aid)
+            .await
+            .ok()
+            .flatten()
+            .map(|a| a.username)
+            .unwrap_or_default();
+        let branding = state.db.get_admin_sub_branding(aid).await.ok();
+        (adm_name, branding)
+    } else {
+        (String::new(), None)
+    };
+    if let Some(brand) = &admin_branding {
+        if !brand.profile_title.is_empty() {
+            sub_settings.profile_title.clone_from(&brand.profile_title);
+        }
+        if !brand.support_url.is_empty() {
+            sub_settings.support_url.clone_from(&brand.support_url);
+        }
+    }
+    let admin_vars = admin_branding
+        .as_ref()
+        .map_or(&[][..], |b| b.custom_variables.as_slice());
+    if !sub_settings.profile_title.is_empty() {
+        sub_settings.profile_title = crate::sub_engine::interpolate_sub_variables(
+            &sub_settings.profile_title,
+            sub,
+            &sub_settings.profile_title,
+            &admin_username,
+            &host,
+            "",
+            "",
+            &adv_settings.custom_variables,
+            admin_vars,
+        );
+    }
+    if !sub_settings.announce.is_empty() {
+        sub_settings.announce = crate::sub_engine::interpolate_sub_variables(
+            &sub_settings.announce,
+            sub,
+            &sub_settings.profile_title,
+            &admin_username,
+            &host,
+            "",
+            "",
+            &adv_settings.custom_variables,
+            admin_vars,
+        );
+    }
     if let Some(t) = &template {
         inbounds.sort_by_key(|ib| ib.sub_sort_order);
         t.prepare(&mut inbounds, &sub.username);
@@ -823,13 +930,38 @@ pub(super) async fn render_download(
         return Ok(unavailable());
     }
     super::devices::record(state, sub.id, headers, format).await?;
-    Ok(build_sub_response(
-        sub,
-        content_type,
+    let mut header_map = build_sub_headers(sub, content_type, interval, &sub_settings);
+    if !adv_settings.announce_url.is_empty() {
+        header_map.insert("announce-url".to_owned(), adv_settings.announce_url.clone());
+    }
+    for (k, v) in &adv_settings.response_headers {
+        header_map.insert(k.to_ascii_lowercase(), v.clone());
+    }
+    if let Some(rule) = matched_rule {
+        for (k, v) in &rule.response_headers {
+            header_map.insert(k.to_ascii_lowercase(), v.clone());
+        }
+    }
+    let final_body = crate::sub_engine::apply_header_placement(
+        &adv_settings.header_placement,
+        format,
         body,
-        interval,
-        &sub_settings,
-    ))
+        &header_map,
+    );
+    let mut resp = final_body.into_response();
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    for (name, value) in header_map {
+        if let (Ok(k), Ok(v)) = (
+            header::HeaderName::from_bytes(name.as_bytes()),
+            HeaderValue::from_str(&value),
+        ) {
+            resp.headers_mut().insert(k, v);
+        }
+    }
+    Ok(resp)
 }
 
 #[cfg(test)]

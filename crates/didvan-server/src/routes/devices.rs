@@ -108,11 +108,20 @@ pub async fn record(
         "clash" | "singbox" | "zurvan" | "xray" | "raw" => format,
         _ => "base64",
     };
-    let _writer = state.fetch_writer.lock().await;
-    if !state
+    let adv = state
         .db
-        .record_fetch(id, digest.as_deref(), kind, client)
-        .await?
+        .load_advanced_sub_settings()
+        .await
+        .unwrap_or_default();
+    if adv.hwid.enabled && adv.hwid.forced && digest.is_none() {
+        return Err(ApiError::Forbidden("Device HWID header is required".into()));
+    }
+    let _writer = state.fetch_writer.lock().await;
+    if adv.hwid.enabled
+        && !state
+            .db
+            .record_fetch(id, digest.as_deref(), kind, client)
+            .await?
     {
         return Err(ApiError::Forbidden(
             "Device ID required or device limit reached".into(),
