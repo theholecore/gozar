@@ -13,11 +13,11 @@
 </p>
 
 <p align="center" dir="ltr">
-  <a href="https://github.com/theholecore/gozar/releases/tag/v0.3.0">
+  <a href="https://github.com/theholecore/gozar/releases/latest">
     <img src="https://img.shields.io/github/v/release/theholecore/gozar?style=flat-square&color=007BB5&label=release" alt="Latest Release">
   </a>
-  <a href="https://github.com/theholecore/gozar/actions/workflows/rustops.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/theholecore/gozar/rustops.yml?branch=master&style=flat-square&label=ci" alt="RustOps CI">
+  <a href="https://github.com/theholecore/gozar/actions/workflows/verify.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/theholecore/gozar/verify.yml?event=pull_request&style=flat-square&label=PR%20checks" alt="Production PR checks">
   </a>
   <a href="https://theholecore.github.io/fa/">
     <img src="https://img.shields.io/badge/docs-theholecore.github.io-007BB5?style=flat-square" alt="Official Documentation">
@@ -29,9 +29,9 @@
     <img src="https://img.shields.io/badge/rust-edition%202024-F08700?style=flat-square&logo=rust&logoColor=white" alt="Rust Edition 2024">
   </a>
   <a href="https://github.com/theholecore/thehole">
-    <img src="https://img.shields.io/badge/core-thehole%20v0.2.0-007BB5?style=flat-square" alt="Paired Core">
+    <img src="https://img.shields.io/badge/core-thehole%20v0.4.0-007BB5?style=flat-square" alt="Paired Core">
   </a>
-  <a href="https://github.com/theholecore/gozar/stargazers">
+  <a href="https://github.com/theholecore/gozar">
     <img src="https://img.shields.io/github/stars/theholecore/gozar?style=flat-square&color=6E6E6E" alt="GitHub Stars">
   </a>
 </p>
@@ -206,7 +206,7 @@ bash packaging/package-release.sh
 
 ## امنیت و مشارکت
 
-- **گزارش آسیب‌پذیری امنیتی:** issue عمومی باز نکنید؛ از طریق [GitHub Security Advisories](https://github.com/theholecore/gozar/security/advisories/new) محرمانه گزارش دهید ([SECURITY.md](SECURITY.md)).
+- **گزارش آسیب‌پذیری امنیتی:** جزئیات را عمومی نکنید. [راهنمای گزارش محرمانه](SECURITY.md#reporting-a-vulnerability) را بخوانید.
 - **مشارکت:** پیش از ارسال PR، فایل‌های [CONTRIBUTING.md](CONTRIBUTING.md) و [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) را مطالعه کنید.
 
 ---
@@ -215,6 +215,6 @@ bash packaging/package-release.sh
 
 منتشرشده تحت لایسنس **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)).
 
-گذر یک فورک عمومی از [Didvan](https://github.com/Zurvan-Core/Didvan) برای هسته [thehole](https://github.com/theholecore/thehole) است و تحت AGPL-3.0 توسعه داده می‌شود.
+گذر بر پایهٔ [Didvan](https://github.com/Zurvan-Core/Didvan) ساخته شده است، برای هسته [thehole](https://github.com/theholecore/thehole) نگهداری می‌شود و تحت AGPL-3.0 توسعه داده می‌شود.
 
 </div>

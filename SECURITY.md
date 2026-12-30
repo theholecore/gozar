@@ -27,7 +27,8 @@
 
 Do **not** open public GitHub issues for security vulnerabilities.
 
-Submit private reports via [GitHub Security Advisories](https://github.com/theholecore/gozar/security/advisories/new) with:
+Check the [Security tab](https://github.com/theholecore/gozar/security) for a private reporting option. If it is unavailable, ask the maintainers for a private channel before sharing any details. A private report should include these details.
+
 - Affected version (`GET /api/v1/system/version` or commit SHA)
 - Deployment topology (single-node, Docker/RustOps, remote edge fleet, or Worker ingress)
 - Minimal reproduction steps or proof of concept (with real secrets redacted)
