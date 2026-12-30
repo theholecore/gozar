@@ -32,6 +32,32 @@ See [setup and restore](roadmap/00-backup-recovery.md) and [example configuratio
 | `DIDVAN_ZURVAN_CONFIG` | `./zurvan.toml` | Path to managed core config (`/etc/zurvan/config.toml` or `/data/zurvan.toml`) |
 | `DIDVAN_ZURVAN_API` | `http://127.0.0.1:9090` | Local `Zurvan` REST Control Plane URL |
 | `DIDVAN_ZURVAN_TOKEN` | *(unset)* | Bearer secret for `Zurvan` REST API (32+ bytes required in managed mode) |
+| `DIDVAN_EXTERNAL_CORE` | `0` | Set `1` when Zurvan runs as an external systemd/Docker process rather than supervised by Didvan |
+| `DIDVAN_DISABLE_AUTO_START_CORE` | `false` | Skip automatic startup/watch of local Zurvan core on boot |
+| `DIDVAN_LOG_LEVEL` | `info,didvan_server=debug` | Tracing filter override (used when `RUST_LOG` is unset) |
+| `DIDVAN_LOG_FORMAT` | `pretty` | Log output format: `pretty` or `compact` |
+| `DIDVAN_SESSION_TTL_HOURS` | `24` | Admin cookie session lifetime in hours (`1..720`) |
+| `DIDVAN_TEMP_KEY_TTL_SECS` | `300` | Single-use temporary setup/reset key lifetime in seconds (`60..3600`) |
+| `DIDVAN_LOGIN_RATE_LIMIT_MAX` | `10` | Max failed login attempts per IP inside the rate-limit window (`3..200`) |
+| `DIDVAN_LOGIN_RATE_LIMIT_WINDOW_SECS` | `300` | Rate-limit sliding window in seconds (`10..86400`) |
+| `DIDVAN_TRUSTED_PROXIES` | *(unset)* | Comma-separated reverse-proxy IPs trusted to forward `X-Forwarded-For` |
+| `DIDVAN_CORS_ALLOWED_ORIGINS` | *(unset)* | Comma-separated allowed CORS origins (e.g. for external Mini App / frontend origins) |
+| `DIDVAN_DISABLE_OPENAPI` | `false` | Return `404` on `/api/v1/openapi.json` when `true` |
+| `DIDVAN_DISABLE_METRICS` | `false` | Return `404` on `/metrics` when `true` |
+| `DIDVAN_METRICS_TOKEN` | *(unset)* | Optional `Authorization: Bearer <token>` guard for `/metrics` |
+| `DIDVAN_SUB_PATH_PREFIX` | `/sub` | Custom public subscription URL prefix (single path segment, e.g. `/profiles`) |
+| `DIDVAN_SUB_DOMAIN` | *(unset)* | Override hostname used in generated subscription and share links |
+| `DIDVAN_CUSTOM_SUB_TEMPLATE_DIR` | *(unset)* | Directory containing custom HTML subscription template (`index.html`) |
+| `DIDVAN_ACCOUNTING_INTERVAL_SECS` | `10` | Accounting, IP-limit, and threshold-reminder polling interval (`2..300`) |
+| `DIDVAN_CLEANUP_INTERVAL_SECS` | `21600` | Automated retention cleanup and traffic rollup interval in seconds (`60..604800`) |
+| `DIDVAN_WEBHOOK_POLL_SECS` | `5` | Persistent webhook outbox worker polling interval (`1..120`) |
+| `DIDVAN_BACKUP_POLL_SECS` | `60` | Automated backup schedule check interval in seconds (`10..3600`) |
+| `DIDVAN_BACKUP_SPLIT_MB` | `48` | Max Telegram backup attachment part size in MiB (`1..49`) |
+| `DIDVAN_OUTBOUND_PROXY_URL` | *(unset)* | Global HTTP/SOCKS5 proxy fallback for webhooks, Telegram/Discord notifications, and backups |
+| `DIDVAN_TELEGRAM_API_BASE` | `https://api.telegram.org` | Custom Telegram Bot API base URL / reverse-proxy mirror for filtered networks |
+| `DIDVAN_MAX_BODY_MB` | `16` | Maximum HTTP request payload size in MiB (`1..128`) |
+| `DIDVAN_GRACEFUL_SHUTDOWN_SECS` | `10` | Graceful HTTPS shutdown drain timeout in seconds (`1..120`) |
+| `DIDVAN_EVENT_BUS_CAPACITY` | `512` | In-memory WebSocket/alert broadcast channel buffer size (`64..16384`) |
 
 ---
 
@@ -46,6 +72,11 @@ See [setup and restore](roadmap/00-backup-recovery.md) and [example configuratio
 | `DIDVAN_ZURVAN_API_URL` | `http://127.0.0.1:9090` | Local Zurvan Core API URL on the edge node |
 | `DIDVAN_ZURVAN_CONFIG` | `./zurvan.toml` | Path where synced `zurvan.toml` is written atomically |
 | `DIDVAN_HEARTBEAT_SECS` | `15` | Heartbeat & config-sync polling interval in seconds (minimum `5`) |
+| `DIDVAN_AGENT_HTTP_TIMEOUT_SECS` | `6` | Controller sync/heartbeat HTTP timeout in seconds (`2..60`) |
+| `DIDVAN_AGENT_PROXY_URL` | *(unset)* | Optional HTTP/SOCKS5 proxy URL for edge-to-controller communication |
+| `DIDVAN_AGENT_RETRY_DELAY_SECS` | `2` | Delay between multi-controller failover retries in seconds (`0..30`) |
+| `DIDVAN_AGENT_DISABLE_COMMANDS` | `false` | Disable remote command execution queued from the controller |
+| `DIDVAN_AGENT_LOG_LEVEL` | `info,didvan_agent=debug` | Tracing filter override for `didvan-agent` |
 
 ---
 

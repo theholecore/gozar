@@ -134,6 +134,7 @@ pub struct AppState {
     pub online_user_ips_by_node: OnlineUserIps,
     pub node_realtime_stats: NodeRealtimeMap,
     pub worker_health: WorkerHealthMap,
+    pub runtime: Arc<crate::runtime_config::RuntimeConfig>,
 }
 
 impl AppState {
@@ -146,6 +147,11 @@ impl AppState {
         ip_allowlist: Vec<IpAddr>,
         secure_cookies: bool,
     ) -> Self {
+        let runtime = crate::runtime_config::RuntimeConfig::from_env();
+        let login_limiter = Arc::new(RateLimiter::new(
+            runtime.login_rate_limit_max,
+            runtime.login_window(),
+        ));
         Self {
             legacy_links: None,
             tunnel_installer: None,
@@ -160,7 +166,7 @@ impl AppState {
             vault: Arc::new(vault),
             zurvan,
             events,
-            login_limiter: Arc::new(RateLimiter::new(10, Duration::from_secs(300))),
+            login_limiter,
             panel_path,
             ip_allowlist: Arc::new(ip_allowlist),
             secure_cookies,
@@ -172,6 +178,7 @@ impl AppState {
             online_user_ips_by_node: Arc::new(DashMap::new()),
             node_realtime_stats: Arc::new(DashMap::new()),
             worker_health: Arc::new(DashMap::new()),
+            runtime: Arc::new(runtime),
         }
     }
 

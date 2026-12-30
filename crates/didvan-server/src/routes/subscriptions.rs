@@ -213,6 +213,12 @@ pub fn resolve_panel_host(host_hdr: Option<&str>, headers: &HeaderMap, uri: &Uri
             return cand.to_owned();
         }
     }
+    if let Ok(sub_domain) = std::env::var("DIDVAN_SUB_DOMAIN") {
+        let clean = strip_port(&sub_domain);
+        if !is_non_public_host(clean) {
+            return clean.to_owned();
+        }
+    }
     if let Ok(tls_host) = std::env::var("DIDVAN_TLS_HOST") {
         let clean = strip_port(&tls_host);
         if !is_non_public_host(clean) {

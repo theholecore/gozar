@@ -333,7 +333,10 @@ pub async fn system_version(
     })
 }
 
-pub async fn openapi_spec() -> Json<Value> {
+pub async fn openapi_spec(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+    if state.runtime.disable_openapi {
+        return Err(ApiError::NotFound("OpenAPI spec is disabled".to_owned()));
+    }
     let mut paths = serde_json::Map::new();
     let entries: &[(&str, Value)] = &[
         ("/api/v1/auth/status", json!({ "get": { "summary": "Check initialization and session state" } })),
@@ -408,7 +411,7 @@ pub async fn openapi_spec() -> Json<Value> {
     for (path, spec) in entries {
         paths.insert((*path).to_owned(), spec.clone());
     }
-    Json(json!({
+    Ok(Json(json!({
         "openapi": "3.1.0",
         "info": {
             "title": "Didvan Control Plane API",
@@ -420,7 +423,7 @@ pub async fn openapi_spec() -> Json<Value> {
             "url": "https://github.com/Zurvan-Core/Didvan/tree/master/docs"
         },
         "paths": paths
-    }))
+    })))
 }
 
 pub async fn get_panel_settings(
@@ -1328,7 +1331,8 @@ pub async fn restore_backup(
 
 pub fn spawn_backup_scheduler(db: Database, vault: Arc<SecretVault>, events: EventBus) {
     tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(Duration::from_secs(60));
+        let poll_secs = crate::runtime_config::RuntimeConfig::from_env().backup_poll_secs;
+        let mut ticker = tokio::time::interval(Duration::from_secs(poll_secs));
         loop {
             ticker.tick().await;
             let Ok(sched) = db.get_backup_schedule().await else {
@@ -1444,8 +1448,9 @@ async fn deliver_telegram_backup(
         .decrypt(&token_enc)
         .map_err(|e| format!("failed to decrypt telegram backup token: {e}"))?;
     let client = crate::webhooks::build_http_client(30, &proxy_url)?;
-    let url = format!("https://api.telegram.org/bot{bot_token}/sendDocument");
-    let parts = split_backup_chunks(bytes, 48 * 1024 * 1024);
+    let tg_base = crate::runtime_config::global_telegram_api_base();
+    let url = format!("{tg_base}/bot{bot_token}/sendDocument");
+    let parts = split_backup_chunks(bytes, crate::runtime_config::global_backup_split_bytes());
     let total = parts.len();
     for (idx, chunk) in parts.into_iter().enumerate() {
         let part_name = if total == 1 {

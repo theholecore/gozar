@@ -5,6 +5,7 @@ pub mod config_gen;
 pub mod error;
 pub mod recovery;
 pub mod routes;
+pub mod runtime_config;
 pub mod share_uri;
 mod split_pair;
 pub mod state;
@@ -17,15 +18,18 @@ pub mod wg;
 use std::net::SocketAddr;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{
-    CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+    AUTHORIZATION, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
+    X_FRAME_OPTIONS,
 };
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use subtle::ConstantTimeEq;
 use tower_http::compression::CompressionLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
@@ -45,10 +49,36 @@ async fn ip_allowlist_middleware(
     next.run(request).await
 }
 
+async fn metrics_endpoint(State(state): State<AppState>, request: Request) -> Response {
+    if state.runtime.disable_metrics {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if let Some(expected) = state.runtime.metrics_token.as_deref() {
+        let provided = request
+            .headers()
+            .get(AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .map(str::trim)
+            .unwrap_or("");
+        if provided.len() != expected.len()
+            || !bool::from(provided.as_bytes().ct_eq(expected.as_bytes()))
+        {
+            return (StatusCode::UNAUTHORIZED, "metrics bearer token required").into_response();
+        }
+    }
+    routes::ops::prometheus_metrics(State(state))
+        .await
+        .into_response()
+}
+
 #[allow(clippy::too_many_lines)]
 pub fn build_router(state: AppState) -> Router {
     let api = routes::api_router();
     let prefix = state.panel_path.trim_end_matches('/').to_owned();
+    let sub_prefix = state.runtime.sub_path_prefix.clone();
+    let max_body_bytes = state.runtime.max_body_bytes();
+    let cors_origins = state.runtime.cors_allowed_origins.clone();
 
     let mut panel_router = Router::new().nest("/api/v1", api.clone());
     if !prefix.is_empty() && prefix != "/" {
@@ -96,7 +126,7 @@ pub fn build_router(state: AppState) -> Router {
                 StatusCode::OK
             }),
         )
-        .route("/metrics", get(routes::ops::prometheus_metrics))
+        .route("/metrics", get(metrics_endpoint))
         .route(
             "/sub/{token}",
             get(routes::subscriptions::public_sub_endpoint),
@@ -130,6 +160,12 @@ pub fn build_router(state: AppState) -> Router {
             "/.well-known/acme-challenge/{token}",
             get(routes::system::acme_challenge_handler),
         );
+    if sub_prefix != "/sub" {
+        root_router = root_router.route(
+            &format!("{sub_prefix}/{{token}}"),
+            get(routes::subscriptions::public_sub_endpoint),
+        );
+    }
     if state.legacy_links.is_some() {
         root_router = root_router
             .route("/sub/{token}/", get(routes::legacy::download))
@@ -154,8 +190,9 @@ pub fn build_router(state: AppState) -> Router {
             );
     }
 
-    root_router
+    let mut app = root_router
         .merge(panel_router)
+        .layer(DefaultBodyLimit::max(max_body_bytes))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http().make_span_with(|request: &Request| {
             tracing::debug_span!("http", method = %request.method())
@@ -181,6 +218,28 @@ pub fn build_router(state: AppState) -> Router {
         .layer(SetResponseHeaderLayer::overriding(
             HeaderName::from_static("permissions-policy"),
             HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
-        ))
-        .with_state(state)
+        ));
+
+    if !cors_origins.is_empty() {
+        let parsed: Vec<HeaderValue> = cors_origins
+            .iter()
+            .filter_map(|o| HeaderValue::from_str(o).ok())
+            .collect();
+        if !parsed.is_empty() {
+            let cors = CorsLayer::new()
+                .allow_origin(AllowOrigin::list(parsed))
+                .allow_methods([
+                    Method::GET,
+                    Method::POST,
+                    Method::PUT,
+                    Method::PATCH,
+                    Method::DELETE,
+                    Method::OPTIONS,
+                ])
+                .allow_credentials(true);
+            app = app.layer(cors);
+        }
+    }
+
+    app.with_state(state)
 }

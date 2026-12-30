@@ -17,7 +17,7 @@ use subtle::ConstantTimeEq;
 
 use crate::auth::{AuthContext, password};
 use crate::error::ApiError;
-use crate::routes::auth::{SESSION_TTL_HOURS, build_session_cookie};
+use crate::routes::auth::build_session_cookie;
 use crate::state::AppState;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -226,7 +226,7 @@ pub async fn login_with_telegram_miniapp(
     let raw_token = password::generate_token();
     let token_hash = password::sha256_hex(&raw_token);
     let csrf_token = password::generate_token();
-    let expires_at = Utc::now() + Duration::hours(SESSION_TTL_HOURS);
+    let expires_at = Utc::now() + Duration::hours(state.runtime.session_ttl_hours);
     state
         .db
         .create_session(admin.id, &token_hash, &csrf_token, &ip, &ua, expires_at)

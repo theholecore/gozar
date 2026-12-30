@@ -99,12 +99,13 @@ fn controller_owner(args: &ServerArgs) -> Option<std::fs::File> {
 async fn main() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,didvan_server=debug")),
-        )
-        .init();
+    let runtime = didvan_server::runtime_config::RuntimeConfig::from_env();
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&runtime.log_level));
+    match runtime.log_format.as_str() {
+        "compact" => tracing_subscriber::fmt().compact().with_env_filter(filter).init(),
+        _ => tracing_subscriber::fmt().with_env_filter(filter).init(),
+    }
 
     let args = ServerArgs::parse();
 
@@ -140,7 +141,7 @@ async fn main() {
             .filter(|s| !s.trim().is_empty())
             .unwrap_or("admin");
         if let Err(err) = db
-            .create_temp_key(&key_hash, "setup_or_reset", username, 300)
+            .create_temp_key(&key_hash, "setup_or_reset", username, runtime.temp_key_ttl_secs)
             .await
         {
             error!(error = %err, "failed to generate temporary key");
@@ -213,7 +214,7 @@ async fn main() {
         }
     };
 
-    let events = EventBus::new(512);
+    let events = EventBus::new(runtime.event_bus_capacity);
     spawn_telemetry_tasks(events.clone(), zurvan.clone(), log_rx);
 
     let zurvan_shutdown = zurvan.clone();
@@ -236,7 +237,7 @@ async fn main() {
         }
     }
     configure_recovery(&mut state).await;
-    if !didvan_zurvan::external_core() {
+    if !didvan_zurvan::external_core() && !runtime.disable_auto_start_core {
         spawn_zurvan_autostart(state.clone());
         didvan_server::routes::zurvan::watch_core(state.clone());
     }
@@ -250,7 +251,15 @@ async fn main() {
 
     let app = build_router(state);
     if let (Some(cert_path), Some(key_path)) = (args.tls_cert.as_deref(), args.tls_key.as_deref()) {
-        serve_https(args.listen, cert_path, key_path, app, &zurvan_shutdown).await;
+        serve_https(
+            args.listen,
+            cert_path,
+            key_path,
+            app,
+            &zurvan_shutdown,
+            runtime.graceful_shutdown_secs,
+        )
+        .await;
     } else {
         serve_http(args.listen, app, &zurvan_shutdown).await;
     }
@@ -287,6 +296,7 @@ async fn serve_https(
     key_path: &str,
     app: axum::Router,
     zurvan: &ZurvanBridge,
+    shutdown_secs: u64,
 ) {
     let tls_config = match axum_server::tls_rustls::RustlsConfig::from_pem_file(cert_path, key_path)
         .await
@@ -303,7 +313,7 @@ async fn serve_https(
     let shutdown_handle = handle.clone();
     tokio::spawn(async move {
         shutdown_signal().await;
-        shutdown_handle.graceful_shutdown(Some(std::time::Duration::from_secs(10)));
+        shutdown_handle.graceful_shutdown(Some(std::time::Duration::from_secs(shutdown_secs)));
     });
 
     info!(listen = %listen, protocol = "https", cert = %cert_path, "Didvan server listening");

@@ -3882,3 +3882,46 @@ async fn g6_telegram_miniapp_hmac_login_flow() -> Result<(), Box<dyn std::error:
 
     Ok(())
 }
+
+#[tokio::test]
+async fn runtime_env_config_metrics_guard_openapi_toggle_and_sub_prefix()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (_app, mut state) = test_app_with_state().await;
+    let mut cfg = didvan_server::runtime_config::RuntimeConfig::default();
+    cfg.disable_openapi = true;
+    cfg.metrics_token = Some("prom-secret-123".to_owned());
+    cfg.sub_path_prefix = "/profiles".to_owned();
+    state.runtime = std::sync::Arc::new(cfg);
+
+    let app = build_router(state);
+
+    let oa = app
+        .clone()
+        .oneshot(Request::get("/api/v1/openapi.json").body(Body::empty())?)
+        .await?;
+    assert_eq!(oa.status(), StatusCode::NOT_FOUND);
+
+    let unauth_metrics = app
+        .clone()
+        .oneshot(Request::get("/metrics").body(Body::empty())?)
+        .await?;
+    assert_eq!(unauth_metrics.status(), StatusCode::UNAUTHORIZED);
+
+    let ok_metrics = app
+        .clone()
+        .oneshot(
+            Request::get("/metrics")
+                .header(header::AUTHORIZATION, "Bearer prom-secret-123")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(ok_metrics.status(), StatusCode::OK);
+
+    let custom_sub = app
+        .clone()
+        .oneshot(Request::get("/profiles/nonexistent-token").body(Body::empty())?)
+        .await?;
+    assert_eq!(custom_sub.status(), StatusCode::NOT_FOUND);
+
+    Ok(())
+}

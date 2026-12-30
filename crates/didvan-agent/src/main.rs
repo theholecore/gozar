@@ -36,6 +36,16 @@ struct AgentArgs {
     zurvan_config_path: String,
     #[arg(long, env = "DIDVAN_HEARTBEAT_SECS", default_value_t = 15)]
     heartbeat_secs: u64,
+    #[arg(long, env = "DIDVAN_AGENT_HTTP_TIMEOUT_SECS", default_value_t = 6)]
+    http_timeout_secs: u64,
+    #[arg(long, env = "DIDVAN_AGENT_PROXY_URL")]
+    proxy_url: Option<String>,
+    #[arg(long, env = "DIDVAN_AGENT_RETRY_DELAY_SECS", default_value_t = 2)]
+    retry_delay_secs: u64,
+    #[arg(long, env = "DIDVAN_AGENT_DISABLE_COMMANDS", default_value_t = false)]
+    disable_commands: bool,
+    #[arg(long, env = "DIDVAN_AGENT_LOG_LEVEL", default_value = "info,didvan_agent=debug")]
+    log_level: String,
 }
 
 fn endpoints(input: &str) -> Option<Vec<String>> {
@@ -59,10 +69,18 @@ fn endpoints(input: &str) -> Option<Vec<String>> {
     .then_some(urls)
 }
 
-fn controller_client(ca: Option<&std::path::Path>) -> Result<reqwest::Client, ()> {
+fn controller_client(
+    ca: Option<&std::path::Path>,
+    timeout_secs: u64,
+    proxy_url: Option<&str>,
+) -> Result<reqwest::Client, ()> {
     let mut builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(timeout_secs.clamp(2, 60)))
         .redirect(reqwest::redirect::Policy::none());
+    if let Some(proxy_str) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
+        let proxy = reqwest::Proxy::all(proxy_str).map_err(|_| ())?;
+        builder = builder.proxy(proxy);
+    }
     if let Some(path) = ca {
         let bytes = std::fs::read(path).map_err(|_| ())?;
         let root = reqwest::Certificate::from_pem(&bytes).map_err(|_| ())?;
@@ -180,14 +198,13 @@ fn readiness() -> tokio::sync::watch::Sender<Option<std::time::Instant>> {
 #[tokio::main]
 #[allow(clippy::too_many_lines)]
 async fn main() {
+    let args = AgentArgs::parse();
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&args.log_level)),
         )
         .init();
-
-    let args = AgentArgs::parse();
     let urls = endpoints(&args.controller_url).unwrap_or_default();
     if urls.is_empty()
         || (args.controller_ca_file.is_some()
@@ -214,8 +231,13 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let client = controller_client(args.controller_ca_file.as_deref()).unwrap_or_else(|()| {
-        tracing::error!("failed to configure controller TLS trust");
+    let client = controller_client(
+        args.controller_ca_file.as_deref(),
+        args.http_timeout_secs,
+        args.proxy_url.as_deref(),
+    )
+    .unwrap_or_else(|()| {
+        tracing::error!("failed to configure controller HTTP/TLS client");
         std::process::exit(1)
     });
 
@@ -234,6 +256,8 @@ async fn main() {
         if attempts == 0 || attempts >= urls.len() {
             ticker.tick().await;
             attempts = 0;
+        } else if args.retry_delay_secs > 0 {
+            tokio::time::sleep(Duration::from_secs(args.retry_delay_secs.min(30))).await;
         }
         let retry = attempts + 1;
         attempts = 0;
@@ -398,7 +422,7 @@ async fn main() {
                             .min(Duration::from_secs(args.heartbeat_secs * 3));
                         ready.send_replace(Some(std::time::Instant::now() + validity));
                     }
-                    if !sync_data.pending_commands.is_empty() {
+                    if !args.disable_commands && !sync_data.pending_commands.is_empty() {
                         let base_url = urls[preferred].trim_end_matches('/');
                         for cmd in &sync_data.pending_commands {
                             let (status, output) = match cmd.action.as_str() {
@@ -523,8 +547,11 @@ fn rejects_unsafe_controller_lists() {
 
 #[test]
 fn rejects_missing_private_controller_ca() {
-    assert!(controller_client(Some(std::path::Path::new("/missing/test-ca.pem"))).is_err());
-    assert!(controller_client(None).is_ok());
+    assert!(
+        controller_client(Some(std::path::Path::new("/missing/test-ca.pem")), 6, None).is_err()
+    );
+    assert!(controller_client(None, 6, None).is_ok());
+    assert!(controller_client(None, 10, Some("http://127.0.0.1:8080")).is_ok());
 }
 
 #[test]

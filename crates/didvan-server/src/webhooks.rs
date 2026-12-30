@@ -44,10 +44,13 @@ pub fn validate_proxy_url(raw: &str) -> Result<Option<String>, String> {
 }
 
 pub fn build_http_client(timeout_secs: u64, proxy_url: &str) -> Result<reqwest::Client, String> {
+    let fallback_proxy = crate::runtime_config::global_outbound_proxy_url();
+    let effective_proxy =
+        crate::runtime_config::effective_proxy_url(proxy_url, fallback_proxy.as_deref());
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs.clamp(2, 60)))
         .redirect(reqwest::redirect::Policy::none());
-    if let Some(proxy_str) = validate_proxy_url(proxy_url)? {
+    if let Some(proxy_str) = validate_proxy_url(effective_proxy)? {
         let proxy = reqwest::Proxy::all(&proxy_str)
             .map_err(|e| format!("invalid proxy configuration: {e}"))?;
         builder = builder.proxy(proxy);
@@ -183,7 +186,8 @@ pub async fn send_telegram_message(
     text: &str,
 ) -> Result<(), String> {
     let client = build_http_client(10, proxy_url)?;
-    let url = format!("https://api.telegram.org/bot{bot_token}/sendMessage");
+    let tg_base = crate::runtime_config::global_telegram_api_base();
+    let url = format!("{tg_base}/bot{bot_token}/sendMessage");
     let mut body = json!({
         "chat_id": chat_id,
         "text": text,
@@ -288,7 +292,9 @@ pub async fn process_due_webhooks(state: &AppState) -> usize {
 pub fn spawn_webhook_worker(state: AppState) {
     tokio::spawn(async move {
         state.record_worker_tick("webhooks", "ok", 0, None);
-        let mut interval = tokio::time::interval(Duration::from_secs(5));
+        let mut interval = tokio::time::interval(Duration::from_secs(
+            state.runtime.webhook_poll_secs,
+        ));
         loop {
             interval.tick().await;
             let started = Instant::now();

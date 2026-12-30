@@ -295,7 +295,9 @@ pub fn spawn_accounting_task(state: crate::state::AppState) {
         let mut networks = sysinfo::Networks::new_with_refreshed_list();
         let mut last_net_at = Instant::now();
         let mut last_sample_bucket = 0_i64;
-        let mut interval = tokio::time::interval(Duration::from_secs(10));
+        let mut interval = tokio::time::interval(Duration::from_secs(
+            state.runtime.accounting_interval_secs,
+        ));
         loop {
             interval.tick().await;
             let tick_started = Instant::now();
@@ -551,7 +553,9 @@ pub fn spawn_cleanup_task(state: crate::state::AppState) {
     tokio::spawn(async move {
         state.record_worker_tick("cleanup", "idle", 0, None);
         tokio::time::sleep(Duration::from_secs(60)).await;
-        let mut interval = tokio::time::interval(Duration::from_secs(21_600));
+        let mut interval = tokio::time::interval(Duration::from_secs(
+            state.runtime.cleanup_interval_secs,
+        ));
         loop {
             interval.tick().await;
             let started = Instant::now();

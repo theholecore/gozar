@@ -20,8 +20,6 @@ use crate::auth::{
 use crate::error::ApiError;
 use crate::state::AppState;
 
-pub(crate) const SESSION_TTL_HOURS: i64 = 24;
-
 #[derive(Debug, Deserialize)]
 pub struct AuditQuery {
     pub limit: Option<i64>,
@@ -31,22 +29,32 @@ pub(crate) fn client_ip_addr(
     headers: &HeaderMap,
     addr: Option<Extension<ConnectInfo<SocketAddr>>>,
 ) -> std::net::IpAddr {
-    let peer_ip = addr.map(|Extension(ConnectInfo(s))| s.ip());
-    if peer_ip.is_none_or(|ip| ip.is_loopback())
+    client_ip_addr_with_proxies(headers, addr, &[])
+}
+
+pub(crate) fn client_ip_addr_with_proxies(
+    headers: &HeaderMap,
+    addr: Option<Extension<ConnectInfo<SocketAddr>>>,
+    trusted_proxies: &[std::net::IpAddr],
+) -> std::net::IpAddr {
+    let peer_ip = addr.map(|Extension(ConnectInfo(s))| s.ip().to_canonical());
+    let is_trusted = peer_ip.is_none_or(|ip| ip.is_loopback() || trusted_proxies.contains(&ip));
+    if is_trusted
         && let Some(forwarded) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
         && let Some(first) = forwarded.split(',').next()
         && let Ok(parsed) = first.trim().parse::<std::net::IpAddr>()
     {
         return parsed.to_canonical();
     }
-    peer_ip.map_or_else(
-        || std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
-        |ip| ip.to_canonical(),
-    )
+    peer_ip.unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
 }
 
-fn client_ip(headers: &HeaderMap, addr: Option<Extension<ConnectInfo<SocketAddr>>>) -> String {
-    client_ip_addr(headers, addr).to_string()
+fn client_ip(
+    state: &AppState,
+    headers: &HeaderMap,
+    addr: Option<Extension<ConnectInfo<SocketAddr>>>,
+) -> String {
+    client_ip_addr_with_proxies(headers, addr, &state.runtime.trusted_proxies).to_string()
 }
 
 fn alert_failed_login(state: &AppState, ip: &str, method: &str) {
@@ -181,9 +189,9 @@ pub async fn setup_super_admin(
     let raw_token = password::generate_token();
     let token_hash = password::sha256_hex(&raw_token);
     let csrf_token = password::generate_token();
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     let ua = user_agent(&headers);
-    let expires_at = Utc::now() + Duration::hours(SESSION_TTL_HOURS);
+    let expires_at = Utc::now() + Duration::hours(state.runtime.session_ttl_hours);
 
     state
         .db
@@ -227,7 +235,7 @@ pub async fn login(
     jar: CookieJar,
     Json(req): Json<LoginRequest>,
 ) -> Result<(CookieJar, Json<LoginResponse>), ApiError> {
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     if !state.login_limiter.check_and_record(&ip) {
         alert_failed_login(&state, &ip, "password login");
         return Err(ApiError::TooManyRequests(
@@ -288,7 +296,7 @@ pub async fn login(
     let token_hash = password::sha256_hex(&raw_token);
     let csrf_token = password::generate_token();
     let ua = user_agent(&headers);
-    let expires_at = Utc::now() + Duration::hours(SESSION_TTL_HOURS);
+    let expires_at = Utc::now() + Duration::hours(state.runtime.session_ttl_hours);
 
     state
         .db
@@ -326,7 +334,7 @@ pub async fn login_with_api_key(
     jar: CookieJar,
     Json(req): Json<ApiKeyLoginRequest>,
 ) -> Result<(CookieJar, Json<LoginResponse>), ApiError> {
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     if !state.login_limiter.check_and_record(&ip) {
         alert_failed_login(&state, &ip, "API key login");
         return Err(ApiError::TooManyRequests(
@@ -362,7 +370,7 @@ pub async fn login_with_api_key(
     let token_hash = password::sha256_hex(&raw_token);
     let csrf_token = password::generate_token();
     let ua = user_agent(&headers);
-    let expires_at = Utc::now() + Duration::hours(SESSION_TTL_HOURS);
+    let expires_at = Utc::now() + Duration::hours(state.runtime.session_ttl_hours);
 
     state
         .db
@@ -460,7 +468,7 @@ pub async fn totp_verify(
         return Err(ApiError::BadRequest("invalid verification code".to_owned()));
     }
     state.db.enable_admin_totp(auth.admin.id).await?;
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     state
         .db
         .insert_audit_log(
@@ -483,7 +491,7 @@ pub async fn totp_disable(
     headers: HeaderMap,
 ) -> Result<StatusCode, ApiError> {
     state.db.disable_admin_totp(auth.admin.id).await?;
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     state
         .db
         .insert_audit_log(
@@ -524,7 +532,7 @@ pub async fn create_admin(
     }
     let hash = password::hash_password(&req.password)?;
     let created = state.db.create_admin(username, &hash, req.role).await?;
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     state
         .db
         .insert_audit_log(
@@ -557,7 +565,7 @@ pub async fn delete_admin(
     if !deleted {
         return Err(ApiError::NotFound("admin not found".to_owned()));
     }
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     state
         .db
         .insert_audit_log(
@@ -769,7 +777,7 @@ pub async fn passkey_register_finish(
         .db
         .create_passkey(auth.admin.id, req.credential_id.trim(), &pk_bytes, label)
         .await?;
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     let _ = state
         .db
         .insert_audit_log(
@@ -821,7 +829,7 @@ pub async fn passkey_login_finish(
     headers: HeaderMap,
     Json(req): Json<PasskeyLoginFinishRequest>,
 ) -> Result<(CookieJar, Json<LoginResponse>), ApiError> {
-    let ip = client_ip(&headers, peer);
+    let ip = client_ip(&state, &headers, peer);
     if !state.login_limiter.check_and_record(&ip) {
         alert_failed_login(&state, &ip, "passkey login");
         return Err(ApiError::TooManyRequests(
@@ -906,7 +914,7 @@ pub async fn passkey_login_finish(
     let token_hash = password::sha256_hex(&raw_token);
     let csrf_token = password::generate_token();
     let ua = user_agent(&headers);
-    let expires_at = Utc::now() + Duration::hours(SESSION_TTL_HOURS);
+    let expires_at = Utc::now() + Duration::hours(state.runtime.session_ttl_hours);
 
     state
         .db
