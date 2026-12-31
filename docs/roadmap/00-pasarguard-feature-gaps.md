@@ -191,17 +191,44 @@
 
 ---
 
-## وضعیت تکمیل در نسخه `v0.5.0`
+## وضعیت تکمیل واقعی در نسخه `v0.5.1` (پس از ممیزی پنل و تنظیمات)
 
-| حوزه | وضعیت در `v0.5.0` | اقلام پیاده‌سازی‌شده و تست‌شده | اقلام موکول‌شده به موج‌های بعدی (وابسته به بیرون مخزن) |
+| حوزه | وضعیت واقعی در `v0.5.1` | اقلام پیاده‌سازی‌شده و فعال در اجرا | شکاف‌های باقی‌مانده (صف `v0.5.2` یا موج ۳/۴) |
 | :--- | :---: | :--- | :--- |
-| **G1** | تکمیل | وبهوک HMAC-SHA256، صف پایدار با Retry، پروکسی HTTP/SOCKS، تاپیک تلگرام، هشدار آستانه درصد/روز و رویدادهای ادمین | — |
-| **G2** | تکمیل (بخش کنترل‌پلین) | `stats/users/counts`، `admins/{id}/usage` + ریست، `users/{id}/online-ips`، `nodes/realtime-stats`، `nodes/{id}/stats`، `nodes/usage`، `public/sub/{token}/usage`، `CleanupSettings` و Rollup پلکانی، `workers-health` | `G2.2` (آمار per-outbound)، `G2.5` (تأخیر per-outbound) و `/wireguard/subnets` — وابسته به ارتقای هسته `Zurvan` (موج ۳) |
-| **G3** | تکمیل | قوانین UA (`SubRule` + `block`)، فرمت‌های `outline`/`wireguard`/`clash_meta`، `manual_sub_request`، برندینگ اختصاصی ادمین، متغیر `{JALALI_EXPIRE_DATE}` و متغیر سفارشی، کاتالوگ اپ‌های سازگار با HWID، قالب کامل کلاینت، ریست دستگاه‌های HWID | — |
-| **G4 / G5** | تکمیل | `didvan` CLI (`tui`, `completion`, `edit-env`, `generate-temp-key`, `backup-service`, `restore --check|--fresh`)، `didvan-node` CLI، `packaging/iran-sanction/` (`mirror.sh` و `build-standalone.sh`)، بکاپ تلگرامی split <48MB با پروکسی | `G5.3` (دامپ چندموتوره PostgreSQL/MySQL) — وابسته به موج ۴ |
-| **G6** | تکمیل | احراز هویت Telegram Mini App (`WebAppData` HMAC-SHA256 + `POST /api/v1/auth/telegram-miniapp`) و سرویس همراه مستقل `companion/didvan-bot/` | — |
-| **G7** | تکمیل | `RolePolicy` (`RoleLimits`/`RoleFeatures`/`RoleAccess`/`RoleHwidSettings`)، عملیات گروهی از قالب و حذف منقضی‌ها، عملیات کاربران ادمین، `on_hold_timeout_action`، ریست `yearly`/`rolling`، کلید API با سقف درخواست/ارث‌بری/چرخش، مدیریت Passkey ادمین‌ها | — |
-| **G8** | تکمیل (`G8.3`, `G8.5`) | صف دستورات ریموت نود، ترتیب‌دهی نود/هسته، سیاست سلامت نود، SDK رسمی پایتون `sdk/python/didvan_sdk/` | `G8.4` (حسابداری چندپروتکلی Managed روی هسته `Zurvan` — موج ۳)؛ `G8.1` (PostgreSQL/TimescaleDB و MySQL) و `G8.2` (معماری HA/NATS) — موج ۴ |
+| **G1** | کامل | وبهوک HMAC-SHA256، صف پایدار با Retry، پروکسی HTTP/SOCKS، تاپیک تلگرام، هشدار آستانه درصد/روز و رویدادهای ادمین | — |
+| **G2** | کامل (بخش کنترل‌پلین) | `stats/users/counts`، `admins/{id}/usage` + ریست، `users/{id}/online-ips`، `nodes/realtime-stats`، `nodes/{id}/stats`، `nodes/usage`، `public/sub/{token}/usage`، `CleanupSettings` و Rollup پلکانی، `workers-health` | `G2.2` (آمار per-outbound)، `G2.5` (تأخیر per-outbound) و `/wireguard/subnets` — وابسته به ارتقای هسته `Zurvan` (موج ۳) |
+| **G3** | نیمه‌کامل (نیاز به بستن در `v0.5.2`) | موتور متغیر دو‌مرحله‌ای (`{LOAD}`/`{NODE_*}`/شمسی)، `auto_append_load`، `sort_by_load`، قوانین UA، فرمت‌های `outline`/`wireguard`/`clash_meta`، هدرهای Happ در HTTP و بدنه `raw`/`base64`/`clash`، کاتالوگ اپ‌های پرتال، ریست HWID | باگ بایپس `/sub/{token}/raw`، عدم مصرف `FullClientTemplate` در رندر ساب، عدم اعمال `fallback_limit`/`min_limit`/`max_limit`/`require_hwid_for_manual_sub` در `record_fetch`، بی‌اثر بودن `url_prefix`/`clients_limit` و نبود UI برای `AdminSubBranding` و برخی فیلدهای `AdvancedSubSettings` |
+| **G4 / G5** | کامل (بخش SQLite) | `didvan` CLI (`tui`, `completion`, `edit-env`, `generate-temp-key`, `backup-service`, `restore --check|--fresh`)، `didvan-node` CLI، `packaging/iran-sanction/` (`mirror.sh` و `build-standalone.sh`)، بکاپ تلگرامی split <48MB با پروکسی، ۳۰+ متغیر محیطی | نبود دکمه `Generate Temp Key` در UI پنل؛ `G5.3` (دامپ چندموتوره PostgreSQL/MySQL) — موج ۴ |
+| **G6** | کامل | احراز هویت Telegram Mini App (`WebAppData` HMAC-SHA256 + `POST /api/v1/auth/telegram-miniapp`) و سرویس همراه مستقل `companion/didvan-bot/` | — |
+| **G7** | نیمه‌کامل (نیاز به بستن در `v0.5.2`) | عملیات گروهی از قالب و حذف منقضی‌ها، عملیات کاربران ادمین، ریست `yearly`/`rolling`، کلید API با سقف درخواست/ارث‌بری/چرخش، مدیریت Passkey ادمین‌ها | `RolePolicy` (`RoleLimits`/`RoleFeatures`/`RoleAccess`/`RoleHwidSettings`) در اجرا چک نمی‌شود و UI ندارد؛ `on_hold_timeout_action` در API/UI ساخت و ویرایش کاربر اکسپوز نشده؛ انتخاب `reset_strategy` در فرم Plan Preset هاردکد است |
+| **G8** | کامل (`G8.3`, `G8.5`) | صف دستورات ریموت نود، ترتیب‌دهی نود/هسته، سیاست سلامت نود، SDK رسمی پایتون `sdk/python/didvan_sdk/` | `G8.4` (حسابداری چندپروتکلی Managed روی هسته `Zurvan` — موج ۳)؛ `G8.1` (PostgreSQL/TimescaleDB و MySQL) و `G8.2` (معماری HA/NATS) — موج ۴ |
+
+---
+
+## صف تکمیل و اصلاح پنل و تنظیمات (`v0.5.2` Audit Backlog)
+
+موارد زیر حاصل ممیزی خط‌به‌خط پنل وب و بک‌اند در نسخه `v0.5.1` هستند و باید پیش از ادعای تکمیل کامل پنل بسته شوند:
+
+### الف) شکاف‌های اجرا و امنیت در بک‌اند (`P0 / P1`)
+
+| شناسه | مشکل شناسایی‌شده | محل دقیق در کد | کار لازم در `v0.5.2` |
+| :--- | :--- | :--- | :--- |
+| **P52-1** | **بایپس در `/sub/{token}/raw`:** مستقیم `list_inbounds()` را می‌خواند و HWID، قوانین UA، هاست‌ها، تایید نود، `sort_by_load`، موتور متغیر و هدرهای Happ را دور می‌زند | [sub_parity.rs](../../crates/didvan-server/src/routes/sub_parity.rs#L160-L191) | هدایت کامل `/sub/{token}/raw` به `render_download` با فرمت صریح `raw` و تست یکپارچه |
+| **P52-2** | **بی‌اثر بودن `RolePolicy` در اجرا:** تابع `admin_role_policy` هیچ فراخوانی‌کننده‌ای در `didvan-server` ندارد؛ محدودیت‌های `RoleLimits`/`RoleFeatures`/`RoleAccess`/`RoleHwidSettings` و قطع کاربران هنگام محدودشدن نماینده اعمال نمی‌شوند | [management.rs](../../crates/didvan-db/src/management.rs#L15-L30)، [management.rs (routes)](../../crates/didvan-server/src/routes/management.rs#L13-L41) | اعمال واقعی `RoleLimits`/`RoleFeatures`/`RoleAccess`/`RoleHwidSettings` در ساخت/ویرایش کاربر و تنظیم HWID + افزودن فرم کامل در `OperatorAccess` |
+| **P52-3** | **عدم مصرف `FullClientTemplate` در ساب:** قالب‌های کامل `singbox`/`clash`/`xray`/`user_agent` ذخیره می‌شوند اما در `subscriptions.rs` و `share_uri.rs` استفاده نمی‌شوند | [sub_parity.rs](../../crates/didvan-server/src/routes/sub_parity.rs#L78-L113) | بارگذاری قالب پیش‌فرض هر فرمت در `render_payload` و ادغام امن outboundها/proxies داخل قالب ذخیره‌شده |
+| **P52-4** | **اعمال ناقص سیاست HWID:** `fallback_limit`، `min_limit`، `max_limit` و `require_hwid_for_manual_sub` در `devices::record` و `record_fetch` بررسی نمی‌شوند | [devices.rs](../../crates/didvan-server/src/routes/devices.rs#L116-L129)، [activity.rs](../../crates/didvan-db/src/activity.rs#L40-L52) | استفاده از `fallback_limit` وقتی `user.device_limit == 0`، اعمال `min_limit`/`max_limit` هنگام ویرایش و الزام `X-HWID` روی درخواست `?format=` وقتی `require_hwid_for_manual_sub=true` |
+| **P52-5** | **فیلدهای بدون اتصال در `AdvancedSubSettings`:** برای `url_prefix` هیچ Route روی Axum ثبت نمی‌شود (خطای 404)، و `clients_limit` هیچ‌جا خوانده نمی‌شود | [subscriptions.rs](../../crates/didvan-server/src/routes/subscriptions.rs#L651-L655)، [lib.rs](../../crates/didvan-server/src/lib.rs#L135-L160) | پشتیبانی دینامیک از `url_prefix` یا اتصال شفاف به `DIDVAN_SUB_PATH_PREFIX` + اعمال واقعی `clients_limit` یا حذف فیلد مرده |
+| **P52-6** | **همگام‌سازی ناقص `didvan.env` از تنظیمات پنل:** `sync_env_file_if_present` فقط `DIDVAN_LISTEN`، `DIDVAN_PANEL_PATH` و `DIDVAN_SECURE_COOKIES` را می‌نویسد و `DIDVAN_IP_ALLOWLIST` و تنظیمات TLS (`CERT`/`KEY`/`HOST`) را جا می‌گذارد | [system.rs](../../crates/didvan-server/src/routes/system.rs#L549-L589) | نوشتن کامل `DIDVAN_IP_ALLOWLIST`، `DIDVAN_TLS_HOST`، `DIDVAN_TLS_CERT` و `DIDVAN_TLS_KEY` در `sync_env_file_if_present` (یا لود مستقیم از DB در `main.rs`) |
+| **P52-7** | **`on_hold_timeout_action` در API و UI کاربر اکسپوز نشده:** ستون DB و اجرای پس‌زمینه هست ولی `CreateUserRequest`/`UpdateUserRequest` فیلد آن را ندارند | [ops.rs](../../crates/didvan-db/src/ops.rs#L781-L793)، [lib.rs](../../crates/didvan-shared/src/lib.rs#L729-L775) | افزودن `on_hold_timeout_action` (`activate \| disable \| delete`) به DTOها، مسیرهای ساخت/ویرایش کاربر و مودال `UsersPage` |
+
+### ب) شکاف‌های رابط کاربری تنظیمات و لینک‌های قدیمی پاسارگارد (`P1 / P2`)
+
+| شناسه | شکاف در پنل / تنظیمات | محل دقیق در کد | کار لازم در `v0.5.2` |
+| :--- | :--- | :--- | :--- |
+| **P52-8** | **نبود UI برای برندینگ اختصاصی هر ادمین (`AdminSubBranding`):** بک‌اند آماده است ولی فرمی برای تنظیم `sub_domain`، `profile_title`، `support_url` و متغیرهای سفارشی هر نماینده در پنل نیست | [api.ts](../../web/src/lib/api.ts#L1727-L1734)، [SecurityPage.tsx](../../web/src/pages/SecurityPage.tsx) | افزودن کارت/دراور تنظیم برندینگ و متغیرهای سفارشی هر ادمین در `SecurityPage` یا `SubscriptionsPage` |
+| **P52-9** | **نبود UI برای `RolePolicy`، فیلدهای باقیمانده `AdvancedSubSettings` و `Temp Key`:** فیلدهای `allow_browser_config`، `disable_sub_template`، `url_prefix`، `clients_limit` و دکمه `Generate Temp Key` در UI پنل ندارند | [management.tsx](../../web/src/components/management.tsx#L15-L35)، [sub-engine-panels.tsx](../../web/src/components/sub-engine-panels.tsx)، [SecurityPage.tsx](../../web/src/pages/SecurityPage.tsx) | افزودن کنترل‌های ساختاریافته برای `RolePolicy`، تنظیمات مرورگر/پورتال ساب و تولید کلید موقت یک‌بارمصرف |
+| **P52-10** | **جزئیات فرم تنظیمات پنل و پلن‌ها:** هاردکد بودن `reset_strategy: "monthly"` در ساخت Plan Preset، نبود ورودی توکن DNS برای ACME `DNS-01` و چند رشته ترجمه‌نشده در `PanelSettingsPage` | [OperationsPage.tsx](../../web/src/pages/OperationsPage.tsx#L106)، [PanelSettingsPage.tsx](../../web/src/pages/PanelSettingsPage.tsx#L163-L316) | افزودن انتخابگر `reset_strategy` در Preset، تکمیل تنظیمات DNS-01 و ترجمه کامل دکمه‌های `PanelSettingsPage` |
+| **P52-11** | **پشتیبانی ناقص پسوندها در لینک‌های قدیمی پاسارگارد:** در `legacy.rs` پسوندهای `outline` و `wireguard` نگاشت نشده‌اند و `LinkOrigin::PasarGuard` فقط به `vless` محدود است؛ `/api/v1/system/migrate` هم همچنان `pasarguard` را رد می‌کند (نیازمند `didvan-migrate` آفلاین) | [legacy.rs](../../crates/didvan-server/src/routes/legacy.rs#L76-L85)، [system.rs](../../crates/didvan-server/src/routes/system.rs#L258-L262) | افزودن نگاشت `outline`/`wireguard` در `legacy.rs` و مستندسازی شفاف یا یکپارچه‌سازی جریان ایمپورت امن پس از تایید پایلوت M1–M4 |
 
 ---
 
