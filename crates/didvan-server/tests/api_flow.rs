@@ -3925,3 +3925,476 @@ async fn runtime_env_config_metrics_guard_openapi_toggle_and_sub_prefix()
 
     Ok(())
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn v051_unified_vars_node_load_sort_and_happ_headers_flow()
+-> Result<(), Box<dyn std::error::Error>> {
+    use base64::Engine;
+    use serde_json::{Value, json};
+
+    let (app, state) = test_app_with_state().await;
+    let (cookie, login) = admin_session(&app).await?;
+    let csrf = login.csrf_token.as_str();
+
+    let node_busy = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "nodes",
+        json!({
+            "name": "de-busy",
+            "address": "de-busy.didvan.test",
+            "api_port": 9090,
+            "tags": ["DE"],
+            "country_code": "DE",
+            "lat": 50.11,
+            "lon": 8.68
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let node_free = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "nodes",
+        json!({
+            "name": "nl-free",
+            "address": "nl-free.didvan.test",
+            "api_port": 9090,
+            "tags": ["NL"],
+            "country_code": "NL",
+            "lat": 52.37,
+            "lon": 4.89
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let busy_id: uuid::Uuid = node_busy["id"]
+        .as_str()
+        .ok_or("missing busy id")?
+        .parse()?;
+    let free_id: uuid::Uuid = node_free["id"]
+        .as_str()
+        .ok_or("missing free id")?
+        .parse()?;
+
+    let ib = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "inbounds",
+        json!({
+            "tag": "vless-load-443",
+            "remark": "Base",
+            "protocol": "vless",
+            "listen": "0.0.0.0",
+            "port": 443,
+            "settings_json": "{}",
+            "tls_json": "{\"security\":\"none\",\"enabled\":false}",
+            "transport_json": "{\"type\":\"ws\",\"path\":\"/{USERNAME}-ws\"}",
+            "sniff_enabled": true,
+            "is_enabled": true
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let ib_id: uuid::Uuid = ib["id"].as_str().ok_or("missing inbound id")?.parse()?;
+
+    let _assign = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        &format!("nodes/{busy_id}/inbounds"),
+        json!([ib_id]),
+        StatusCode::NO_CONTENT,
+    )
+    .await?;
+    let _assign2 = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        &format!("nodes/{free_id}/inbounds"),
+        json!([ib_id]),
+        StatusCode::NO_CONTENT,
+    )
+    .await?;
+
+    let _hosts = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "hosts",
+        json!({
+            "version": 0,
+            "hosts": [
+                {
+                    "id": uuid::Uuid::new_v4(),
+                    "inbound_id": ib_id,
+                    "profile": {
+                        "node_id": busy_id,
+                        "remark": "{NODE_FLAG} {NODE_NAME} {LOAD} CPU:{NODE_CPU} {PLAN_BANNER}",
+                        "addresses": ["de.didvan.test"]
+                    }
+                },
+                {
+                    "id": uuid::Uuid::new_v4(),
+                    "inbound_id": ib_id,
+                    "profile": {
+                        "node_id": free_id,
+                        "remark": "{NODE_FLAG} {NODE_NAME} {LOAD} CPU:{NODE_CPU} {PLAN_BANNER}",
+                        "addresses": ["nl.didvan.test"]
+                    }
+                }
+            ]
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+
+    let expire_at =
+        chrono::DateTime::parse_from_rfc3339("2027-03-21T12:00:00Z")?.with_timezone(&chrono::Utc);
+    let created_user = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        "users",
+        json!({
+            "username": "load_user",
+            "email": "load@example.com",
+            "status": "active",
+            "traffic_limit_gb": 10,
+            "ip_limit": 2,
+            "reset_strategy": "month"
+        }),
+        StatusCode::CREATED,
+    )
+    .await?;
+    let user_id: uuid::Uuid = created_user["id"]
+        .as_str()
+        .ok_or("missing created user id")?
+        .parse()?;
+    let sub_token = created_user["sub_token"]
+        .as_str()
+        .ok_or("missing created sub_token")?
+        .to_owned();
+    state.db.allocate_user(user_id, &[busy_id, free_id]).await?;
+    let _set_exp = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        &format!("users/{user_id}"),
+        json!({ "expire_at": expire_at }),
+        StatusCode::OK,
+    )
+    .await?;
+
+    let busy_key = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        &format!("nodes/{busy_id}/agent-key/rotate"),
+        Value::Null,
+        StatusCode::CREATED,
+    )
+    .await?;
+    let busy_tok = busy_key["raw_token"]
+        .as_str()
+        .ok_or("missing busy token")?
+        .to_owned();
+    let free_key = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::POST,
+        &format!("nodes/{free_id}/agent-key/rotate"),
+        Value::Null,
+        StatusCode::CREATED,
+    )
+    .await?;
+    let free_tok = free_key["raw_token"]
+        .as_str()
+        .ok_or("missing free token")?
+        .to_owned();
+
+    let prev = uuid::Uuid::nil();
+    let busy_ledger = uuid::Uuid::new_v4();
+    let sync_busy_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/agent/sync?previous_lease={prev}&ledger={busy_ledger}"
+            ))
+            .header("x-api-key", &busy_tok)
+            .body(Body::empty())?,
+        )
+        .await?;
+    let sync_busy_status = sync_busy_resp.status();
+    let sync_busy_bytes = axum::body::to_bytes(sync_busy_resp.into_body(), 1_048_576).await?;
+    assert_eq!(
+        sync_busy_status,
+        StatusCode::OK,
+        "sync_busy failed: {}",
+        String::from_utf8_lossy(&sync_busy_bytes)
+    );
+    let sync_busy: Value = serde_json::from_slice(&sync_busy_bytes)?;
+    let busy_lease = sync_busy["lease_id"]
+        .as_str()
+        .ok_or("missing busy lease")?
+        .to_owned();
+    let hb_busy_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/agent/heartbeat")
+                .header("x-api-key", &busy_tok)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "node_name": "de-busy",
+                        "applied_lease": busy_lease,
+                        "active_connections": 820,
+                        "cpu_percent": 85.0,
+                        "memory_used_bytes": 700,
+                        "mem_total_bytes": 1000,
+                        "rx_bps": 50000000,
+                        "tx_bps": 50000000,
+                        "uptime_secs": 3600
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(hb_busy_resp.status(), StatusCode::NO_CONTENT);
+
+    let free_ledger = uuid::Uuid::new_v4();
+    let sync_free_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/agent/sync?previous_lease={prev}&ledger={free_ledger}"
+            ))
+            .header("x-api-key", &free_tok)
+            .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(sync_free_resp.status(), StatusCode::OK);
+    let sync_free: Value = serde_json::from_slice(
+        &axum::body::to_bytes(sync_free_resp.into_body(), 1_048_576).await?,
+    )?;
+    let free_lease = sync_free["lease_id"]
+        .as_str()
+        .ok_or("missing free lease")?
+        .to_owned();
+    let hb_free_resp = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/agent/heartbeat")
+                .header("x-api-key", &free_tok)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "node_name": "nl-free",
+                        "applied_lease": free_lease,
+                        "active_connections": 120,
+                        "cpu_percent": 15.0,
+                        "memory_used_bytes": 200,
+                        "mem_total_bytes": 1000,
+                        "rx_bps": 10000000,
+                        "tx_bps": 10000000,
+                        "uptime_secs": 7200
+                    })
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    assert_eq!(hb_free_resp.status(), StatusCode::NO_CONTENT);
+
+    let _sub_settings = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "subscriptions/settings",
+        json!({
+            "profile_title": "{PLAN_BANNER}",
+            "support_url": "https://t.me/{ADMIN_USERNAME}",
+            "profile_web_page_url": "https://portal.example.com/{USERNAME}",
+            "announce": "User {USERNAME} {USAGE_BAR}",
+            "update_interval_hours": 12,
+            "shuffle_configs": false
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+
+    let _adv = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::PUT,
+        "subscriptions/advanced-settings",
+        json!({
+            "url_prefix": "",
+            "announce_url": "https://status.example.com/{USERNAME}",
+            "header_placement": "body_start",
+            "response_headers": {
+                "hide-settings": "1",
+                "notification-subs-expire": "1",
+                "fallback-url": "https://backup.example.com/sub/{SUB_TOKEN}",
+                "content-disposition": "attachment; filename=\"{USERNAME}.txt\""
+            },
+            "rules": [],
+            "manual_sub_request": {
+                "raw": true,
+                "base64": true,
+                "xray": true,
+                "wireguard": true,
+                "singbox": true,
+                "clash": true,
+                "clash_meta": true,
+                "outline": true,
+                "zurvan": true
+            },
+            "applications": [],
+            "allow_browser_config": true,
+            "disable_sub_template": false,
+            "clients_limit": 10,
+            "custom_variables": [
+                { "key": "PLAN_BANNER", "value": "VIP-{ADMIN_USERNAME}-{JALALI_EXPIRE_DATE}" }
+            ],
+            "hwid": {
+                "enabled": false,
+                "forced": false,
+                "require_hwid_for_manual_sub": false,
+                "fallback_limit": null,
+                "min_limit": null,
+                "max_limit": null
+            },
+            "auto_append_load": false,
+            "sort_by_load": true,
+            "node_load_capacity": 1000
+        }),
+        StatusCode::OK,
+    )
+    .await?;
+
+    let raw_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/sub/{sub_token}?format=raw"))
+                .header(header::HOST, "panel.example")
+                .header(header::USER_AGENT, "Happ/2.5.0")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(raw_resp.status(), StatusCode::OK);
+    assert_eq!(
+        raw_resp.headers().get("hide-settings").and_then(|v| v.to_str().ok()),
+        Some("1")
+    );
+    let expected_fallback = format!("https://backup.example.com/sub/{sub_token}");
+    assert_eq!(
+        raw_resp.headers().get("fallback-url").and_then(|v| v.to_str().ok()),
+        Some(expected_fallback.as_str())
+    );
+    assert_eq!(
+        raw_resp.headers().get("content-disposition").and_then(|v| v.to_str().ok()),
+        Some("attachment; filename=\"load_user.txt\"")
+    );
+    let title_hdr = raw_resp
+        .headers()
+        .get("profile-title")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing profile-title")?;
+    let title_decoded = String::from_utf8(
+        base64::engine::general_purpose::STANDARD
+            .decode(title_hdr.trim_start_matches("base64:"))?,
+    )?;
+    assert_eq!(title_decoded, "VIP-tester-1406/01/01");
+
+    let raw_body = String::from_utf8(
+        axum::body::to_bytes(raw_resp.into_body(), 1_048_576)
+            .await?
+            .to_vec(),
+    )?;
+    assert!(raw_body.contains("#hide-settings: 1"));
+    assert!(raw_body.contains("#notification-subs-expire: 1"));
+    assert!(raw_body.contains(&format!("#fallback-url: {expected_fallback}")));
+    let uri_lines: Vec<&str> = raw_body
+        .lines()
+        .filter(|l| l.starts_with("vless://"))
+        .collect();
+    assert_eq!(uri_lines.len(), 2);
+    assert!(uri_lines[0].contains("nl.didvan.test"));
+    assert!(uri_lines[0].contains("nl-free"));
+    assert!(uri_lines[0].contains("20%25"));
+    assert!(uri_lines[0].contains("path=%2Fload_user-ws"));
+    assert!(uri_lines[1].contains("de.didvan.test"));
+    assert!(uri_lines[1].contains("de-busy"));
+    assert!(uri_lines[1].contains("85%25"));
+
+    let b64_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/sub/{sub_token}?format=base64"))
+                .header(header::HOST, "panel.example")
+                .header(header::USER_AGENT, "Happ/2.5.0")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(b64_resp.status(), StatusCode::OK);
+    let b64_body = axum::body::to_bytes(b64_resp.into_body(), 1_048_576).await?;
+    let b64_decoded = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(&b64_body)?)?;
+    assert!(b64_decoded.contains("#hide-settings: 1"));
+    assert!(b64_decoded.contains(&format!("#fallback-url: {expected_fallback}")));
+    assert!(b64_decoded.contains("vless://"));
+
+    let portal_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/public/sub/{sub_token}"))
+                .header(header::HOST, "panel.example")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(portal_resp.status(), StatusCode::OK);
+    let portal_json: Value = serde_json::from_slice(
+        &axum::body::to_bytes(portal_resp.into_body(), 1_048_576).await?,
+    )?;
+    assert_eq!(portal_json["profile_title"], "VIP-tester-1406/01/01");
+    assert_eq!(portal_json["support_url"], "https://t.me/tester");
+    assert_eq!(portal_json["announce"], "User load_user ░░░░░░░░░░");
+    let portal_uris = portal_json["uris"].as_array().ok_or("missing portal uris")?;
+    assert_eq!(portal_uris.len(), 2);
+    assert!(portal_uris[0]["uri"].as_str().unwrap_or("").contains("nl.didvan.test"));
+
+    let preview = authed_json(
+        &app,
+        &cookie,
+        csrf,
+        Method::GET,
+        &format!("hosts/preview/{user_id}"),
+        Value::Null,
+        StatusCode::OK,
+    )
+    .await?;
+    assert_eq!(preview["response_headers"]["hide-settings"], "1");
+    let pub_items = preview["published"].as_array().ok_or("missing published")?;
+    assert_eq!(pub_items.len(), 2);
+    assert!(pub_items[0]["remark"].as_str().unwrap_or("").contains("nl-free"));
+    assert!(pub_items[0]["remark"].as_str().unwrap_or("").contains("🟢 20%"));
+    assert!(pub_items[1]["remark"].as_str().unwrap_or("").contains("de-busy"));
+    assert!(pub_items[1]["remark"].as_str().unwrap_or("").contains("🟠 85%"));
+
+    Ok(())
+}

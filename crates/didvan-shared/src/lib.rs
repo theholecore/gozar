@@ -1889,6 +1889,9 @@ pub struct AdvancedSubSettings {
     pub clients_limit: u16,
     pub custom_variables: Vec<CustomVariableEntry>,
     pub hwid: HwidPolicySettings,
+    pub auto_append_load: bool,
+    pub sort_by_load: bool,
+    pub node_load_capacity: u32,
 }
 
 impl Default for AdvancedSubSettings {
@@ -1906,6 +1909,9 @@ impl Default for AdvancedSubSettings {
             clients_limit: 10,
             custom_variables: Vec::new(),
             hwid: HwidPolicySettings::default(),
+            auto_append_load: false,
+            sort_by_load: false,
+            node_load_capacity: 0,
         }
     }
 }

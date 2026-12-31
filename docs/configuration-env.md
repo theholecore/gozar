@@ -47,6 +47,7 @@ See [setup and restore](roadmap/00-backup-recovery.md) and [example configuratio
 | `DIDVAN_METRICS_TOKEN` | *(unset)* | Optional `Authorization: Bearer <token>` guard for `/metrics` |
 | `DIDVAN_SUB_PATH_PREFIX` | `/sub` | Custom public subscription URL prefix (single path segment, e.g. `/profiles`) |
 | `DIDVAN_SUB_DOMAIN` | *(unset)* | Override hostname used in generated subscription and share links |
+| `DIDVAN_CONFIG_LOAD_CAPACITY` | `1000` | Default per-node active connection capacity used to compute `{LOAD}` percentage (`10..1000000`) when panel `node_load_capacity` is `0` |
 | `DIDVAN_CUSTOM_SUB_TEMPLATE_DIR` | *(unset)* | Directory containing custom HTML subscription template (`index.html`) |
 | `DIDVAN_ACCOUNTING_INTERVAL_SECS` | `10` | Accounting, IP-limit, and threshold-reminder polling interval (`2..300`) |
 | `DIDVAN_CLEANUP_INTERVAL_SECS` | `21600` | Automated retention cleanup and traffic rollup interval in seconds (`60..604800`) |

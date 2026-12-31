@@ -452,6 +452,7 @@ pub(super) async fn routes_for(
                     && allowed(&lease, i)
             }) {
                 let mut remote = ib.clone();
+                remote.node_id = node.id;
                 remote.tag = format!("{} · {}", node.name, ib.tag);
                 "custom".clone_into(&mut remote.share_address_strategy);
                 if !crate::share_uri::is_split(&remote.transport_json) {
@@ -504,16 +505,260 @@ pub async fn subscription_uris(
             "subscription belongs to another owner".into(),
         ));
     }
-    let (inbounds, _) = resolve_subscription_inbounds(&state, &sub, status).await?;
+    let (mut inbounds, _) = resolve_subscription_inbounds(&state, &sub, status).await?;
     if !matches!(status, "active" | "on_hold") && inbounds.is_empty() {
         return Err(ApiError::NotFound("subscription not available".into()));
     }
     let bindings = state.db.user_inbound_bindings(sub.id).await?;
     let host_str = req_host.as_ref().map(|h| h.0.as_str());
     let host = resolve_panel_host(host_str, &headers, &uri);
+    let _prepared = prepare_sub_render(
+        &state,
+        &headers,
+        host_str,
+        &uri,
+        &sub,
+        status,
+        &mut inbounds,
+        true,
+    )
+    .await?;
     Ok(Json(build_share_uris(
         &host, None, &sub, &inbounds, &bindings,
     )))
+}
+
+pub(super) struct PreparedSubRender {
+    pub sub_settings: SubSettings,
+    pub adv_settings: didvan_shared::AdvancedSubSettings,
+    pub sub_url: String,
+    pub reset_strategy: String,
+    pub device_limit: i32,
+    pub registered_devices: u32,
+    pub announce_url: String,
+    pub response_headers: std::collections::BTreeMap<String, String>,
+    pub load_map: std::collections::BTreeMap<Uuid, crate::sub_engine::NodeLoadInfo>,
+    note: String,
+    online_ips: usize,
+    admin_username: String,
+    admin_vars: Vec<didvan_shared::CustomVariableEntry>,
+}
+
+impl PreparedSubRender {
+    pub(super) fn interpolate_text(
+        &self,
+        input: &str,
+        sub: &SubscriptionProfile,
+        status: &str,
+        host: &str,
+    ) -> String {
+        let ctx = crate::sub_engine::SubVarContext {
+            sub,
+            effective_status: status,
+            note: &self.note,
+            reset_strategy: &self.reset_strategy,
+            sub_url: &self.sub_url,
+            device_limit: self.device_limit,
+            registered_devices: self.registered_devices,
+            online_ips: self.online_ips,
+            admin_username: &self.admin_username,
+            profile_title: &self.sub_settings.profile_title,
+            support_url: &self.sub_settings.support_url,
+            server_ip: host,
+            host,
+            port: None,
+            inbound_tag: "",
+            protocol: "",
+            transport: "",
+            security: "",
+            sni: "",
+            node_load: None,
+            global_vars: &self.adv_settings.custom_variables,
+            admin_vars: &self.admin_vars,
+        };
+        crate::sub_engine::render_variables(input, &ctx)
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub(super) async fn prepare_sub_render(
+    state: &AppState,
+    headers: &HeaderMap,
+    req_host: Option<&str>,
+    uri: &Uri,
+    sub: &SubscriptionProfile,
+    status: &str,
+    inbounds: &mut [didvan_shared::InboundRecord],
+    apply_sort: bool,
+) -> Result<PreparedSubRender, ApiError> {
+    let adv_settings = state
+        .db
+        .load_advanced_sub_settings()
+        .await
+        .unwrap_or_default();
+    let mut sub_settings = load_sub_settings(state).await;
+    let user_rec = state.db.get_user_by_id(sub.id).await.ok().flatten();
+    let note = user_rec
+        .as_ref()
+        .map_or_else(String::new, |u| u.note.clone());
+    let reset_strategy = user_rec
+        .as_ref()
+        .map_or_else(|| "none".to_owned(), |u| u.reset_strategy.clone());
+    let owner_admin = user_rec.as_ref().and_then(|u| u.owner_admin_id);
+    let (admin_username, admin_branding) = if let Some(aid) = owner_admin {
+        let adm_name = state
+            .db
+            .get_admin_by_id(aid)
+            .await
+            .ok()
+            .flatten()
+            .map(|a| a.username)
+            .unwrap_or_default();
+        let branding = state.db.get_admin_sub_branding(aid).await.ok();
+        (adm_name, branding)
+    } else {
+        (String::new(), None)
+    };
+    if let Some(brand) = &admin_branding {
+        if !brand.profile_title.is_empty() {
+            sub_settings.profile_title.clone_from(&brand.profile_title);
+        }
+        if !brand.support_url.is_empty() {
+            sub_settings.support_url.clone_from(&brand.support_url);
+        }
+    }
+    let admin_vars = admin_branding
+        .as_ref()
+        .map_or_else(Vec::new, |b| b.custom_variables.clone());
+
+    let host = resolve_panel_host(req_host, headers, uri);
+    let scheme = panel_scheme(headers);
+    let full_host = admin_branding
+        .as_ref()
+        .map(|b| b.sub_domain.trim())
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| state.runtime.sub_domain.clone())
+        .unwrap_or_else(|| {
+            req_host
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map_or_else(
+                    || crate::share_uri::authority_host(&host),
+                    crate::share_uri::authority_host,
+                )
+        });
+    let sub_prefix = if adv_settings.url_prefix.is_empty() {
+        state.runtime.sub_path_prefix.clone()
+    } else {
+        format!("/{}", adv_settings.url_prefix.trim_matches('/'))
+    };
+    let sub_url = format!("{scheme}://{full_host}{sub_prefix}/{}", sub.sub_token);
+
+    let raw_dev_limit = state.db.device_limit(sub.id).await.unwrap_or(0);
+    let device_limit = i32::try_from(raw_dev_limit).unwrap_or(0);
+    let registered_devices = if device_limit > 0 {
+        state.db.registered_device_count(sub.id).await.unwrap_or(0)
+    } else {
+        0
+    };
+
+    let nodes = state.db.list_nodes().await.unwrap_or_default();
+    let effective_capacity = if adv_settings.node_load_capacity > 0 {
+        adv_settings.node_load_capacity
+    } else {
+        state.runtime.node_load_capacity
+    };
+    let load_map = crate::sub_engine::compute_node_load_map(state, &nodes, effective_capacity);
+    let online_ips: usize = state
+        .user_online_ips_snapshot(&sub.username, &nodes, None)
+        .iter()
+        .map(|entry| entry.ips.len())
+        .sum();
+
+    let mut prepared = PreparedSubRender {
+        sub_settings,
+        adv_settings,
+        sub_url,
+        reset_strategy,
+        device_limit,
+        registered_devices,
+        announce_url: String::new(),
+        response_headers: std::collections::BTreeMap::new(),
+        load_map: load_map.clone(),
+        note,
+        online_ips,
+        admin_username,
+        admin_vars,
+    };
+
+    if !prepared.sub_settings.profile_title.is_empty() {
+        let raw = prepared.sub_settings.profile_title.clone();
+        prepared.sub_settings.profile_title = prepared.interpolate_text(&raw, sub, status, &host);
+    }
+    if !prepared.sub_settings.support_url.is_empty() {
+        let raw = prepared.sub_settings.support_url.clone();
+        prepared.sub_settings.support_url = prepared.interpolate_text(&raw, sub, status, &host);
+    }
+    if !prepared.sub_settings.profile_web_page_url.is_empty() {
+        let raw = prepared.sub_settings.profile_web_page_url.clone();
+        prepared.sub_settings.profile_web_page_url =
+            prepared.interpolate_text(&raw, sub, status, &host);
+    }
+    if !prepared.sub_settings.announce.is_empty() {
+        let raw = prepared.sub_settings.announce.clone();
+        prepared.sub_settings.announce = prepared.interpolate_text(&raw, sub, status, &host);
+    }
+    if !prepared.adv_settings.announce_url.is_empty() {
+        let raw = prepared.adv_settings.announce_url.clone();
+        prepared.announce_url = prepared.interpolate_text(&raw, sub, status, &host);
+    }
+    let mut rendered_headers = std::collections::BTreeMap::new();
+    for (k, v) in &prepared.adv_settings.response_headers {
+        rendered_headers.insert(
+            k.to_ascii_lowercase(),
+            prepared.interpolate_text(v, sub, status, &host),
+        );
+    }
+    prepared.response_headers = rendered_headers;
+
+    let base_ctx = crate::sub_engine::SubVarContext {
+        sub,
+        effective_status: status,
+        note: &prepared.note,
+        reset_strategy: &prepared.reset_strategy,
+        sub_url: &prepared.sub_url,
+        device_limit: prepared.device_limit,
+        registered_devices: prepared.registered_devices,
+        online_ips: prepared.online_ips,
+        admin_username: &prepared.admin_username,
+        profile_title: &prepared.sub_settings.profile_title,
+        support_url: &prepared.sub_settings.support_url,
+        server_ip: &host,
+        host: &host,
+        port: None,
+        inbound_tag: "",
+        protocol: "",
+        transport: "",
+        security: "",
+        sni: "",
+        node_load: None,
+        global_vars: &prepared.adv_settings.custom_variables,
+        admin_vars: &prepared.admin_vars,
+    };
+    let auto_append = prepared.adv_settings.auto_append_load;
+    for ib in inbounds.iter_mut() {
+        crate::sub_engine::render_inbound_fields(ib, &base_ctx, &load_map, auto_append, &host);
+    }
+    if apply_sort
+        && prepared.adv_settings.sort_by_load
+        && !prepared.sub_settings.shuffle_configs
+        && inbounds.len() > 1
+    {
+        crate::sub_engine::sort_inbounds_by_load(inbounds, &load_map);
+    }
+
+    Ok(prepared)
 }
 
 pub async fn public_portal_data(
@@ -532,38 +777,26 @@ pub async fn public_portal_data(
     if !matches!(status, "active" | "on_hold") {
         return Err(ApiError::NotFound("subscription not available".into()));
     }
-    let (inbounds, online_nodes) = visible_inbounds(&state, &sub, status).await?;
+    let (mut inbounds, online_nodes) = visible_inbounds(&state, &sub, status).await?;
     let bindings = state.db.user_inbound_bindings(sub.id).await?;
     let host_str = req_host.as_ref().map(|h| h.0.as_str());
     let host = resolve_panel_host(host_str, &headers, &uri);
-    let scheme = panel_scheme(&headers);
-    let full_host = host_str
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map_or_else(
-            || crate::share_uri::authority_host(&host),
-            crate::share_uri::authority_host,
-        );
-    let raw_dev_limit = state.db.device_limit(sub.id).await?;
-    let device_limit = i32::try_from(raw_dev_limit).unwrap_or(0);
-    let registered_devices = if device_limit > 0 {
-        state.db.registered_device_count(sub.id).await?
-    } else {
-        0
-    };
-    let uris = if device_limit > 0 {
+    let prepared = prepare_sub_render(
+        &state,
+        &headers,
+        host_str,
+        &uri,
+        &sub,
+        status,
+        &mut inbounds,
+        true,
+    )
+    .await?;
+    let uris = if prepared.device_limit > 0 {
         Vec::new()
     } else {
         build_share_uris(&host, None, &sub, &inbounds, &bindings)
     };
-    let sub_settings = load_sub_settings(&state).await;
-    let reset_strategy = state
-        .db
-        .get_user_by_id(sub.id)
-        .await
-        .ok()
-        .flatten()
-        .map_or_else(|| "none".to_owned(), |u| u.reset_strategy);
     Ok(Json(PublicSubPortalData {
         username: sub.username,
         status: sub.status,
@@ -571,16 +804,16 @@ pub async fn public_portal_data(
         traffic_used_bytes: sub.traffic_used_bytes,
         expire_at: sub.expire_at,
         ip_limit: sub.ip_limit,
-        reset_strategy,
+        reset_strategy: prepared.reset_strategy,
         online_nodes,
-        sub_url: format!("{scheme}://{full_host}/sub/{token}"),
+        sub_url: prepared.sub_url,
         uris,
-        profile_title: sub_settings.profile_title,
-        support_url: sub_settings.support_url,
-        profile_web_page_url: sub_settings.profile_web_page_url,
-        announce: sub_settings.announce,
-        device_limit,
-        registered_devices,
+        profile_title: prepared.sub_settings.profile_title,
+        support_url: prepared.sub_settings.support_url,
+        profile_web_page_url: prepared.sub_settings.profile_web_page_url,
+        announce: prepared.sub_settings.announce,
+        device_limit: prepared.device_limit,
+        registered_devices: prepared.registered_devices,
     }))
 }
 
@@ -769,6 +1002,7 @@ pub(super) enum LinkOrigin {
     PasarGuard,
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) async fn render_download(
     state: &AppState,
     headers: &HeaderMap,
@@ -853,70 +1087,25 @@ pub(super) async fn render_download(
         )
             .into_response());
     }
-    let mut sub_settings = load_sub_settings(state).await;
-    let owner_admin = state
-        .db
-        .get_user_by_id(sub.id)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|u| u.owner_admin_id);
-    let (admin_username, admin_branding) = if let Some(aid) = owner_admin {
-        let adm_name = state
-            .db
-            .get_admin_by_id(aid)
-            .await
-            .ok()
-            .flatten()
-            .map(|a| a.username)
-            .unwrap_or_default();
-        let branding = state.db.get_admin_sub_branding(aid).await.ok();
-        (adm_name, branding)
-    } else {
-        (String::new(), None)
-    };
-    if let Some(brand) = &admin_branding {
-        if !brand.profile_title.is_empty() {
-            sub_settings.profile_title.clone_from(&brand.profile_title);
-        }
-        if !brand.support_url.is_empty() {
-            sub_settings.support_url.clone_from(&brand.support_url);
-        }
-    }
-    let admin_vars = admin_branding
-        .as_ref()
-        .map_or(&[][..], |b| b.custom_variables.as_slice());
-    if !sub_settings.profile_title.is_empty() {
-        sub_settings.profile_title = crate::sub_engine::interpolate_sub_variables(
-            &sub_settings.profile_title,
-            sub,
-            &sub_settings.profile_title,
-            &admin_username,
-            &host,
-            "",
-            "",
-            &adv_settings.custom_variables,
-            admin_vars,
-        );
-    }
-    if !sub_settings.announce.is_empty() {
-        sub_settings.announce = crate::sub_engine::interpolate_sub_variables(
-            &sub_settings.announce,
-            sub,
-            &sub_settings.profile_title,
-            &admin_username,
-            &host,
-            "",
-            "",
-            &adv_settings.custom_variables,
-            admin_vars,
-        );
-    }
+    let prepared = prepare_sub_render(
+        state,
+        headers,
+        None,
+        uri,
+        sub,
+        status,
+        &mut inbounds,
+        true,
+    )
+    .await?;
     if let Some(t) = &template {
         inbounds.sort_by_key(|ib| ib.sub_sort_order);
         t.prepare(&mut inbounds, &sub.username);
     }
-    if sub_settings.shuffle_configs && inbounds.len() > 1 && matches!(format, "base64" | "raw") {
+    if prepared.sub_settings.shuffle_configs
+        && inbounds.len() > 1
+        && matches!(format, "base64" | "raw")
+    {
         let mut rng = rand::thread_rng();
         inbounds.shuffle(&mut rng);
         for (idx, ib) in inbounds.iter_mut().enumerate() {
@@ -926,7 +1115,7 @@ pub(super) async fn render_download(
     let (content_type, raw_body) = render_payload(format, &host, sub, &inbounds, &bindings);
     let interval = template
         .as_ref()
-        .map_or(sub_settings.update_interval_hours, |t| t.interval);
+        .map_or(prepared.sub_settings.update_interval_hours, |t| t.interval);
     let body = if let Some(t) = &template {
         t.render(raw_body)?
     } else {
@@ -936,20 +1125,23 @@ pub(super) async fn render_download(
         return Ok(unavailable());
     }
     super::devices::record(state, sub.id, headers, format).await?;
-    let mut header_map = build_sub_headers(sub, content_type, interval, &sub_settings);
-    if !adv_settings.announce_url.is_empty() {
-        header_map.insert("announce-url".to_owned(), adv_settings.announce_url.clone());
+    let mut header_map = build_sub_headers(sub, content_type, interval, &prepared.sub_settings);
+    if !prepared.announce_url.is_empty() {
+        header_map.insert("announce-url".to_owned(), prepared.announce_url.clone());
     }
-    for (k, v) in &adv_settings.response_headers {
-        header_map.insert(k.to_ascii_lowercase(), v.clone());
+    for (k, v) in &prepared.response_headers {
+        header_map.insert(k.clone(), v.clone());
     }
     if let Some(rule) = matched_rule {
         for (k, v) in &rule.response_headers {
-            header_map.insert(k.to_ascii_lowercase(), v.clone());
+            header_map.insert(
+                k.to_ascii_lowercase(),
+                prepared.interpolate_text(v, sub, status, &host),
+            );
         }
     }
     let final_body = crate::sub_engine::apply_header_placement(
-        &adv_settings.header_placement,
+        &prepared.adv_settings.header_placement,
         format,
         body,
         &header_map,

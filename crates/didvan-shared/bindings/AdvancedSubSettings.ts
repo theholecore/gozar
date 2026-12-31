@@ -5,4 +5,4 @@ import type { SubApplicationConfig } from "./SubApplicationConfig";
 import type { SubFormatEnable } from "./SubFormatEnable";
 import type { SubRuleConfig } from "./SubRuleConfig";
 
-export type AdvancedSubSettings = { url_prefix: string, announce_url: string, header_placement: string, response_headers: { [key in string]?: string }, rules: Array<SubRuleConfig>, manual_sub_request: SubFormatEnable, applications: Array<SubApplicationConfig>, allow_browser_config: boolean, disable_sub_template: boolean, clients_limit: number, custom_variables: Array<CustomVariableEntry>, hwid: HwidPolicySettings, };
+export type AdvancedSubSettings = { url_prefix: string, announce_url: string, header_placement: string, response_headers: { [key in string]?: string }, rules: Array<SubRuleConfig>, manual_sub_request: SubFormatEnable, applications: Array<SubApplicationConfig>, allow_browser_config: boolean, disable_sub_template: boolean, clients_limit: number, custom_variables: Array<CustomVariableEntry>, hwid: HwidPolicySettings, auto_append_load: boolean, sort_by_load: boolean, node_load_capacity: number, };

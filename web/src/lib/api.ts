@@ -1685,6 +1685,9 @@ export interface AdvancedSubSettings {
   clients_limit: number;
   custom_variables: CustomVariableEntry[];
   hwid: HwidPolicySettings;
+  auto_append_load: boolean;
+  sort_by_load: boolean;
+  node_load_capacity: number;
 }
 
 export interface AdminSubBranding {

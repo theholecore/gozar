@@ -5,7 +5,6 @@ use axum::{
     http::{HeaderMap, StatusCode, Uri},
 };
 use axum_extra::extract::Host as ReqHost;
-use chrono::Utc;
 use didvan_db::hosts::{Catalog, Endpoint, Host, Profile};
 use didvan_shared::{AdminRole, InboundRecord};
 use serde::{Deserialize, Serialize};
@@ -283,59 +282,6 @@ fn object(raw: &str) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
-fn format_gb_label(bytes: i64) -> String {
-    if bytes <= 0 {
-        return "Unlimited".to_owned();
-    }
-    let gb = bytes as f64 / 1_073_741_824.0;
-    if gb >= 100.0 {
-        format!("{gb:.0} GB")
-    } else {
-        format!("{gb:.1} GB")
-    }
-}
-
-fn format_days_left(sub: &SubscriptionProfile) -> String {
-    match sub.expire_at {
-        Some(dt) => {
-            let secs = (dt - Utc::now()).num_seconds();
-            if secs <= 0 {
-                "0d".to_owned()
-            } else {
-                format!("{}d", (secs + 86_399) / 86_400)
-            }
-        }
-        None => "∞".to_owned(),
-    }
-}
-
-fn format_remark(
-    template: &str,
-    ib: &InboundRecord,
-    tr: &Value,
-    sub: &SubscriptionProfile,
-    status: &str,
-) -> String {
-    let left = if sub.traffic_limit_bytes <= 0 {
-        "Unlimited".to_owned()
-    } else {
-        format_gb_label(
-            sub.traffic_limit_bytes
-                .saturating_sub(sub.traffic_used_bytes)
-                .max(0),
-        )
-    };
-    let transport = tr.get("type").and_then(Value::as_str).unwrap_or("tcp");
-    template
-        .replace("{USERNAME}", &sub.username)
-        .replace("{DATA_LIMIT}", &format_gb_label(sub.traffic_limit_bytes))
-        .replace("{DATA_LEFT}", &left)
-        .replace("{DAYS_LEFT}", &format_days_left(sub))
-        .replace("{PROTOCOL}", &ib.protocol)
-        .replace("{TRANSPORT}", transport)
-        .replace("{STATUS}", status)
-}
-
 fn valid_split_profile(p: &Profile) -> bool {
     let extra = object(&p.extra);
     !p.mux_enabled
@@ -363,8 +309,6 @@ fn merge_xhttp_options(tr: &mut Value, extra: &Value) {
 fn apply_with_address(
     ib: &InboundRecord,
     p: &Profile,
-    sub: &SubscriptionProfile,
-    status: &str,
     index: usize,
     address: &str,
 ) -> InboundRecord {
@@ -376,7 +320,7 @@ fn apply_with_address(
     item.sub_sort_order = i32::MIN.saturating_add(i32::try_from(index).unwrap_or(i32::MAX));
     let mut tls = object(&ib.tls_json);
     let mut tr = object(&ib.transport_json);
-    item.remark = format_remark(&p.remark, ib, &tr, sub, status);
+    item.remark.clone_from(&p.remark);
     if let Some(sni) = p.sni.choose(&mut rng) {
         tls["server_names"] = json!([sni]);
         tls["server_name"] = json!(sni);
@@ -452,20 +396,14 @@ fn apply_with_address(
     item
 }
 
-fn apply(
-    ib: &InboundRecord,
-    p: &Profile,
-    sub: &SubscriptionProfile,
-    status: &str,
-    index: usize,
-) -> InboundRecord {
+fn apply(ib: &InboundRecord, p: &Profile, index: usize) -> InboundRecord {
     let mut rng = rand::thread_rng();
     let Some(address) = p.addresses.choose(&mut rng) else {
         let mut item = ib.clone();
         item.is_enabled = false;
         return item;
     };
-    apply_with_address(ib, p, sub, status, index, address)
+    apply_with_address(ib, p, index, address)
 }
 
 pub fn expand(
@@ -473,7 +411,7 @@ pub fn expand(
     before: usize,
     node: Uuid,
     catalog: &Catalog,
-    sub: &SubscriptionProfile,
+    _sub: &SubscriptionProfile,
     status: &str,
     seen: &mut HashSet<Uuid>,
 ) {
@@ -489,7 +427,7 @@ pub fn expand(
                     && (p.statuses.is_empty() || p.statuses.iter().any(|s| s == status))
                     && seen.insert(h.id)
                 {
-                    let mut item = apply(&ib, p, sub, status, index);
+                    let mut item = apply(&ib, p, index);
                     item.node_id = node;
                     visible.push(item);
                 }
@@ -501,7 +439,7 @@ pub fn expand(
 pub fn expand_status_notices(
     inbounds: &[InboundRecord],
     catalog: &Catalog,
-    sub: &SubscriptionProfile,
+    _sub: &SubscriptionProfile,
     status: &str,
 ) -> Vec<InboundRecord> {
     let mut out = Vec::new();
@@ -518,7 +456,7 @@ pub fn expand_status_notices(
             continue;
         };
         if seen.insert(h.id) {
-            let mut item = apply(ib, p, sub, status, index);
+            let mut item = apply(ib, p, index);
             item.is_enabled = true;
             item.allow_all_users = true;
             out.push(item);
@@ -667,11 +605,8 @@ pub async fn preview(
     let catalog = super::resilience::catalog_for(&state, sub.id).await?;
     let all_inbounds = state.db.list_inbounds().await?;
     let bindings = state.db.list_all_user_inbound_bindings().await?;
-    let panel_host = super::subscriptions::resolve_panel_host(
-        req_host.as_ref().map(|h| h.0.as_str()),
-        &headers,
-        &uri,
-    );
+    let host_str = req_host.as_ref().map(|h| h.0.as_str());
+    let panel_host = super::subscriptions::resolve_panel_host(host_str, &headers, &uri);
     let (mut effective_inbounds, online_nodes) =
         super::subscriptions::resolve_subscription_inbounds(&state, &sub, eff_status).await?;
     if matches!(eff_status, "active" | "on_hold") {
@@ -682,15 +617,53 @@ pub async fn preview(
     effective_inbounds.sort_by_key(|i| i.sub_sort_order);
     let formats = super::resilience::coverage(&catalog, &effective_inbounds);
     let mut format_inbounds = Vec::new();
+    let mut format_host_ids = Vec::new();
     let mut incompatible_host_ids = HashSet::new();
     for ib in &effective_inbounds {
+        let source_id = super::resilience::source(&catalog, ib).map(|h| h.id);
         if super::payload::supports(ib, &selected_format) {
             format_inbounds.push(ib.clone());
-        } else if let Some(h) = super::resilience::source(&catalog, ib) {
-            incompatible_host_ids.insert(h.id);
+            format_host_ids.push(source_id);
+        } else if let Some(hid) = source_id {
+            incompatible_host_ids.insert(hid);
         }
     }
-    let (content_type, rendered_payload) = if format_inbounds.is_empty() {
+    let prepared = super::subscriptions::prepare_sub_render(
+        &state,
+        &headers,
+        host_str,
+        &uri,
+        &sub,
+        eff_status,
+        &mut format_inbounds,
+        false,
+    )
+    .await?;
+    if prepared.adv_settings.sort_by_load
+        && !prepared.sub_settings.shuffle_configs
+        && format_inbounds.len() > 1
+    {
+        let mut paired: Vec<(InboundRecord, Option<Uuid>)> = format_inbounds
+            .into_iter()
+            .zip(format_host_ids)
+            .collect();
+        paired.sort_by_key(|(ib, _)| {
+            let load = prepared
+                .load_map
+                .get(&ib.node_id)
+                .and_then(|n| n.load_percent)
+                .unwrap_or(101);
+            (load, ib.sub_sort_order)
+        });
+        format_inbounds = Vec::with_capacity(paired.len());
+        format_host_ids = Vec::with_capacity(paired.len());
+        for (idx, (mut ib, hid)) in paired.into_iter().enumerate() {
+            ib.sub_sort_order = i32::try_from(idx).unwrap_or(i32::MAX);
+            format_inbounds.push(ib);
+            format_host_ids.push(hid);
+        }
+    }
+    let (content_type, raw_payload) = if format_inbounds.is_empty() {
         ("text/plain; charset=utf-8", String::new())
     } else {
         super::subscriptions::render_payload(
@@ -701,18 +674,36 @@ pub async fn preview(
             &bindings,
         )
     };
-    let sub_settings = super::subscriptions::load_sub_settings(&state).await;
-    let response_headers = super::subscriptions::build_sub_headers(
+    let mut response_headers = super::subscriptions::build_sub_headers(
         &sub,
         content_type,
-        sub_settings.update_interval_hours,
-        &sub_settings,
+        prepared.sub_settings.update_interval_hours,
+        &prepared.sub_settings,
     );
+    if !prepared.announce_url.is_empty() {
+        response_headers.insert("announce-url".to_owned(), prepared.announce_url.clone());
+    }
+    for (k, v) in &prepared.response_headers {
+        response_headers.insert(k.clone(), v.clone());
+    }
+    let rendered_payload = if raw_payload.is_empty() {
+        raw_payload
+    } else {
+        crate::sub_engine::apply_header_placement(
+            &prepared.adv_settings.header_placement,
+            &selected_format,
+            raw_payload,
+            &response_headers,
+        )
+    };
     let uris =
         crate::share_uri::build_share_uris(&panel_host, None, &sub, &format_inbounds, &bindings);
     let mut published = Vec::new();
-    for (ib, item) in format_inbounds.iter().zip(uris.iter()) {
-        let host_id = super::resilience::source(&catalog, ib).map(|h| h.id);
+    for ((ib, host_id), item) in format_inbounds
+        .iter()
+        .zip(format_host_ids)
+        .zip(uris.iter())
+    {
         published.push(PreviewPublishedItem {
             host_id,
             inbound_id: ib.id,
@@ -773,24 +764,12 @@ mod split_tests {
                 "xmux":{"maxConcurrency":"4-8"},"xPaddingBytes":"200-300"}
         })
         .to_string();
-        let sub = SubscriptionProfile {
-            id: Uuid::new_v4(),
-            username: "demo".into(),
-            email: None,
-            status: "active".into(),
-            traffic_limit_bytes: 0,
-            traffic_used_bytes: 0,
-            expire_at: None,
-            ip_limit: 0,
-            sub_token: String::new(),
-            created_at: Utc::now(),
-        };
         let profile = Profile {
             extra: json!({"xmux":{"maxConcurrency":"2-5"},"xPaddingBytes":"120-600"}).to_string(),
             download_port: Some(9443),
             ..Profile::default()
         };
-        let item = apply_with_address(&ib, &profile, &sub, "active", 0, "192.0.2.1");
+        let item = apply_with_address(&ib, &profile, 0, "192.0.2.1");
         let tr = object(&item.transport_json);
         assert_eq!(tr["xPaddingBytes"], "120-600");
         assert_eq!(tr["xmux"], json!({"maxConcurrency":"2-5"}));

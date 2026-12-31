@@ -13,20 +13,59 @@ pub const ADVANCED_SUB_SETTINGS_KEY: &str = "advanced_sub_settings";
 const BUILTIN_VARS: &[&str] = &[
     "SERVER_IP",
     "SERVER_IPV6",
-    "USERNAME",
-    "DATA_USAGE",
-    "DATA_LIMIT",
-    "DATA_LEFT",
-    "DAYS_LEFT",
-    "EXPIRE_DATE",
-    "JALALI_EXPIRE_DATE",
-    "TIME_LEFT",
-    "STATUS_EMOJI",
-    "USAGE_PERCENTAGE",
-    "ADMIN_USERNAME",
-    "PROFILE_TITLE",
+    "HOST",
+    "PORT",
+    "INBOUND_TAG",
     "PROTOCOL",
     "TRANSPORT",
+    "SECURITY",
+    "SNI",
+    "USERNAME",
+    "EMAIL",
+    "NOTE",
+    "STATUS",
+    "STATUS_TEXT",
+    "STATUS_EMOJI",
+    "SUB_TOKEN",
+    "SUB_URL",
+    "RESET_STRATEGY",
+    "IP_LIMIT",
+    "DEVICE_LIMIT",
+    "REGISTERED_DEVICES",
+    "ONLINE_IPS",
+    "DATA_USAGE",
+    "USED_TRAFFIC",
+    "DATA_LIMIT",
+    "DATA_LEFT",
+    "USAGE_PERCENTAGE",
+    "LEFT_PERCENTAGE",
+    "USAGE_BAR",
+    "EXPIRE_DATE",
+    "EXPIRE_TIME",
+    "JALALI_EXPIRE_DATE",
+    "JALALI_EXPIRE_TIME",
+    "DAYS_LEFT",
+    "HOURS_LEFT",
+    "TIME_LEFT",
+    "CREATED_DATE",
+    "NOW_DATE",
+    "NOW_JALALI",
+    "ADMIN_USERNAME",
+    "PROFILE_TITLE",
+    "SUPPORT_URL",
+    "LOAD",
+    "LOAD_EMOJI",
+    "LOAD_PERCENT",
+    "LOAD_LEVEL",
+    "NODE_NAME",
+    "NODE_COUNTRY",
+    "NODE_FLAG",
+    "NODE_CPU",
+    "NODE_RAM",
+    "NODE_CONNS",
+    "NODE_ONLINE",
+    "NODE_BW",
+    "NODE_UPTIME",
 ];
 
 pub fn validate_custom_variables(vars: &mut [CustomVariableEntry]) -> Result<(), DbError> {
@@ -129,6 +168,29 @@ pub fn validate_advanced_sub_settings(settings: &mut AdvancedSubSettings) -> Res
             "hwid min_limit cannot exceed max_limit".into(),
         ));
     }
+    if settings.node_load_capacity > 0 {
+        settings.node_load_capacity = settings.node_load_capacity.clamp(10, 1_000_000);
+    }
+    let mut cleaned_headers = std::collections::BTreeMap::new();
+    for (k, v) in &settings.response_headers {
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim().to_owned();
+        if key.is_empty() {
+            continue;
+        }
+        if key.len() > 128
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            || val.chars().any(char::is_control)
+        {
+            return Err(DbError::InvalidData(format!(
+                "invalid response header '{key}'"
+            )));
+        }
+        cleaned_headers.insert(key, val);
+    }
+    settings.response_headers = cleaned_headers;
     validate_custom_variables(&mut settings.custom_variables)?;
     Ok(())
 }
