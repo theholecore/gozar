@@ -95,17 +95,48 @@ Use matching agents for snapshot reporting. See the [upgrade boundaries](../RELE
 | `POST` | `/api/v1/users/bulk` | Bulk `enable`, `disable`, `reset_traffic`, or `delete` |
 | `GET` | `/api/v1/traffic/rollups` | Query historical traffic rollups (`?entity_type=user&resolution=hourly&limit=24`) |
 | `GET` | `/api/v1/subscriptions/{token}/uris` | Fetch all Share URIs for a subscription token |
-| `GET` | `/sub/{token}` | Public subscription endpoint (`?format=base64\|clash\|singbox\|zurvan`) |
-| `GET` | `/api/v1/public/sub/{token}` | Public portal JSON data |
+| `GET` | `/sub/{token}` | Public subscription endpoint (`?format=base64\|raw\|clash\|clash_meta\|singbox\|xray\|zurvan\|outline\|wireguard`) |
+| `GET` | `/api/v1/public/sub/{token}` | Public portal JSON data (interpolated branding, remarks, load-sorted URIs, HWID status) |
+| `GET/PUT` | `/api/v1/subscriptions/settings` | Global subscription title, support URL, announce banner, update interval & shuffle |
+| `GET/PUT` | `/api/v1/subscriptions/advanced-settings` | UA rules, manual format toggles, `auto_append_load`, `sort_by_load`, `node_load_capacity`, `header_placement`, `response_headers`, nested `custom_variables`, HWID policy & app catalog |
+| `GET` | `/api/v1/public/sub-apps` | HWID-aware public portal application catalog |
+| `GET/PUT/DELETE` | `/api/v1/full-client-templates` | Manage full Sing-Box, Clash, Xray & User-Agent client templates |
+| `GET/PUT` | `/api/v1/admins/{id}/sub-branding` | Per-admin/reseller custom domain, title, support URL & custom variable overrides |
+| `POST` | `/api/v1/subscriptions/{id}/devices/reset` | Clear registered HWID devices for a user |
 | `GET/POST` | `/api/v1/nodes` | List or register fleet nodes |
-| `POST` | `/api/v1/agent/heartbeat` | Edge node heartbeat ingestion |
-| `GET` | `/api/v1/agent/sync` | Synthesized `zurvan.toml` + SHA-256 hash for `didvan-agent` (`didvan-agent`) |
+| `POST/GET` | `/api/v1/nodes/{id}/commands` | Queue or inspect remote commands executed by `didvan-agent` |
+| `POST` | `/api/v1/agent/heartbeat` | Edge node heartbeat & live telemetry ingestion (CPU, RAM, connections, RX/TX bps, online IPs) |
+| `GET` | `/api/v1/agent/sync` | Synthesized `zurvan.toml`, lease policy & pending remote commands for `didvan-agent` |
 | `GET/POST` | `/api/v1/firewall/bans` | List or add IP/CIDR bans |
 | `GET` | `/api/v1/firewall/nftables-preview` | Preview `nftables` ruleset |
 | `POST` | `/api/v1/firewall/apply` | Apply `nftables` ruleset on host |
-| `GET/POST` | `/api/v1/system/backups` | List or create encrypted backup snapshots |
-| `GET/PUT` | `/api/v1/system/backups/schedule` | Manage automated local/S3 backup schedule |
+| `GET/POST` | `/api/v1/system/backups` | List or create encrypted backup snapshots (with optional Telegram split delivery) |
+| `GET/PUT` | `/api/v1/system/backups/schedule` | Manage automated local/S3/Telegram backup schedule |
 | `POST` | `/api/v1/system/backups/restore` | Restore an encrypted backup bundle |
 | `POST` | `/api/v1/system/migrate` | Import from 3x-ui / s-ui / Marzban |
 | `GET` | `/api/v1/ws` | Authenticated real-time WebSocket telemetry stream |
-| `GET` | `/metrics` | Prometheus text exposition metrics |
+| `GET` | `/metrics` | Prometheus text exposition metrics (supports `DIDVAN_METRICS_TOKEN` bearer guard) |
+
+---
+
+## Analytics, Webhooks, RBAC & Ecosystem (`v0.5.0`+)
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/analytics/users-stats` | Aggregate user status counts, online users & lifetime usage |
+| `GET` | `/api/v1/analytics/user-counts` | Historical user count time-series (`?period=24h\|7d\|30d`) |
+| `GET` | `/api/v1/analytics/nodes/{id}/resources` | Node CPU, RAM, bandwidth & connection time-series |
+| `GET` | `/api/v1/users/{id}/online-ips` | Live online IPs per node for a specific user |
+| `GET/POST` | `/api/v1/admins/{id}/usage` | Query or reset per-admin usage counters (preserving lifetime totals) |
+| `GET/PUT` | `/api/v1/system/cleanup-settings` | Configure automated retention & traffic rollup cleanup |
+| `GET/PUT` | `/api/v1/webhooks/settings` | Configure HMAC-SHA256 webhooks, proxy, Telegram topic & threshold reminders |
+| `GET/POST` | `/api/v1/webhooks/outbox` | Inspect persistent webhook outbox, trigger test delivery or retry failed items |
+| `GET/PUT/DELETE` | `/api/v1/roles` | Manage granular `RolePolicy` presets |
+| `GET/POST/PUT/DELETE` | `/api/v1/system/api-keys` | Create, meter (`request_limit`), rotate, update or revoke scoped `dv_live_*` API keys |
+| `POST` | `/api/v1/users/cleanup-expired` | Bulk remove expired accounts older than retention threshold |
+| `POST` | `/api/v1/auth/temp-key` | Mint single-use temporary setup/reset key |
+| `GET/PUT` | `/api/v1/system/telegram-miniapp` | Configure Telegram Mini App bot token & allowed origins |
+| `PUT` | `/api/v1/admins/{id}/telegram` | Bind an admin account to a Telegram user ID |
+| `POST` | `/api/v1/auth/telegram-miniapp` | Verify Telegram WebApp `initData` HMAC and establish admin session |
+
+> **SDK & Bot Companion:** An official async Python SDK lives under `sdk/python/didvan_sdk/` and a standalone Telegram admin bot lives under `companion/didvan-bot/`.

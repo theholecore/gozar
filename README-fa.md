@@ -1,69 +1,65 @@
 <div dir="rtl">
 
-# دیدوان
+# دیدوان (گذر)
 
 [English](README.md)
 
+<p align="center">
+  <a href="https://theholecore.github.io/fa/docs/panel/installation"><img src="docs/images/didvan-banner.png" alt="Didvan" width="640"></a>
+</p>
+
+<p align="center">
+  <a href="https://theholecore.github.io/docs/panel/installation">Documentation</a> ·
+  <a href="https://theholecore.github.io/fa/docs/panel/installation">مستندات فارسی</a> ·
+  <a href="https://theholecore.github.io/fa/docs/introduction/quick-start">شروع سریع</a> ·
+  <a href="https://github.com/theholecore/thehole-tunnel">TheHole Tunnel</a> ·
+  <a href="https://github.com/theholecore/gozar/releases/tag/v0.5.1">ریلیز v0.5.1</a>
+</p>
+
+## تصاویر پنل
+
+[![کاربران، مسیریابی، پورتال فارسی و ورود دیدوان](docs/images/showcase.png)](https://theholecore.github.io/fa/)
+
+[موتور اشتراک و بار زنده نود](docs/images/screenshot-sub-engine.png) · [کاربران](docs/images/screenshot-users.png) · [مسیریابی](docs/images/screenshot-routing.png) · [پورتال فارسی](docs/images/screenshot-portal-fa.png) · [ورود](docs/images/screenshot-login.png) · [تنظیم تانل](docs/images/screenshot-tunnels.png)
+
 ## معرفی
 
-**دیدوان (`Didvan`)** یک کنترل‌پلین خودمیزبان و memory-safe به زبان **Rust** (`axum`، `tokio`، `sqlx` با SQLite WAL) همراه با رابط وب داخلی **React 19 + TypeScript + Vite** است. این پنل برای مدیریت کاربران، سهمیه ترافیک، ناوگان چندنودی، روتینگ و اوت‌باندهای یکپارچه، هاست‌ها، سابسکریپشن‌ها و رله اختیاری Cloudflare Worker روی هسته [**Zurvan**](https://github.com/Zurvan-Core/Zurvan) طراحی شده است.
+**دیدوان / گذر (`Didvan / Gozar`)** یک کنترل‌پلین خودمیزبان و memory-safe به زبان **Rust** (`axum`، `tokio`، `sqlx` با SQLite WAL) همراه با رابط وب داخلی **React 19 + TypeScript 7 + Vite** است. این پنل برای مدیریت کاربران، سهمیه ترافیک، ناوگان چندنودی، روتینگ و اوت‌باندهای یکپارچه، هاست‌ها، موتور پیشرفته سابسکریپشن، وب‌هوک HMAC و رله اختیاری Cloudflare Worker روی هسته [**thehole / Zurvan**](https://github.com/theholecore/thehole) طراحی شده است.
 
-> **مرز معماری:** دیدوان فقط روی کنترل دسترسی، مدیریت ناوگان، روتینگ و حسابداری تمرکز دارد. فروش، پرداخت، کیف‌پول و ربات فروشگاه باید در سرویس مستقل و از طریق Provisioning API متصل شوند.
-
----
-
-## معماری
-
-```mermaid
-flowchart LR
-    U["Client Apps / Portal"] -->|"HTTPS /sub &amp; /portal"| P["Didvan Control Plane"]
-    U -->|"WSS / XHTTP / REALITY"| E["Edge Nodes (Zurvan + didvan-agent)"]
-    CF["Cloudflare Worker (optional WSS)"] -->|"Origin TLS + Header Auth"| E
-    P <-->|"Lease Sync &amp; Ledger Snapshots"| E
-    P --- DB[("SQLite WAL + AES-256-GCM Vault")]
-    E --- LD[("ZURVAN_LEDGER (SQLite)")]
-```
+> **مرز معماری:** دیدوان روی کنترل دسترسی، مدیریت ناوگان، روتینگ، اشتراک و حسابداری تمرکز دارد. فروش، پرداخت و کیف‌پول از طریق Provisioning API، وب‌هوک HMAC و SDK رسمی پایتون متصل می‌شوند.
 
 ---
 
-## قابلیت‌های کلیدی
+## قابلیت‌های کلیدی (`v0.5.1`)
 
-### ناوگان، حسابداری و پایداری
-- **دفتر کل ضدکرش SQLite (`ZURVAN_LEDGER`):** صدور مجوزهای زمان‌دار (Lease) با رزرو اتمی سهمیه، تایید مصرف واقعی، ردیابی بایت‌های `unsettled` و زنجیره سیاست (Policy Chain).
-- **مدیریت نودهای ریموت (`didvan-agent`):** پین‌کردن IP/CIDR مجاز نود (`allowed_ips_json` با ثبت لاگ `agent.ip_rejected`)، چرخش یک‌کلیکی کلید `edge:<node_id>` و قطع خودکار دسترسی در صورت انقضای Lease.
-- **پخش مرحله‌ای و پایش سلامت:** بازبینی Staged Rollout، پروب مسیر و دیسپچر هشدار با Cooldown (`node_offline`، `node_quota`، `user_expired`، `user_limited`، `admin_login_failed`).
+### موتور اشتراک یکپارچه، بار زنده نود و هدرهای کلاینت‌ها
+- **موتور متغیرهای دو‌مرحله‌ای (تو‌در‌تو):** متغیرهای سفارشی (با اولویت ادمین روی سراسری) ابتدا جایگزین می‌شوند و سپس همه متغیرهای داخلی؛ قابل استفاده در ریمارک کانفیگ‌ها، مسیر WebSocket/XHTTP، `profile_title`، `announce`، `support_url`، `announce_url`، هدرهای پاسخ، پورتال عمومی و پیش‌نمایش هاست.
+- **بار زنده و منابع نود در اسم کانفیگ‌ها:** پشتیبانی از `{LOAD}` (`🟢 20%` / `🟡 55%` / `🟠 85%` / `🔴 95%`)، `{LOAD_EMOJI}`، `{LOAD_PERCENT}`، `{LOAD_LEVEL}`، `{NODE_FLAG}`، `{NODE_NAME}`، `{NODE_CPU}`، `{NODE_RAM}`، `{NODE_CONNS}`، `{NODE_BW}`، `{NODE_UPTIME}`، نوار مصرف `{USAGE_BAR}` و تاریخ شمسی `{JALALI_EXPIRE_DATE}`.
+- **مرتب‌سازی هوشمند و افزودن خودکار:** گزینه‌های `auto_append_load`، `sort_by_load` (مرتب‌سازی از کمترین بار نود) و `node_load_capacity` / `DIDVAN_CONFIG_LOAD_CAPACITY`.
+- **هدرهای مدیریتی Happ / Hiddify / v2RayTun / Clash:** پیش‌فرض‌های تک‌کلیک (`hide-settings`، `subscription-always-hwid-enable`، `notification-subs-expire`، `subscription-auto-update-open-enable`، `ping-type`، `routing-enable`، `fallback-url`، `new-domain`، `dns`، `content-disposition`) همراه با درج خطوط `#header: value` در بدنه `raw`، `base64` (پیش از انکد)، `clash`، `clash_meta` و `zurvan`.
+- **قوانین User-Agent، فرمت‌ها و HWID:** قوانین ترتیبی مسیریابی/بلاک کلاینت، خروجی **Outline** و **WireGuard**، سیاست سراسری HWID، کاتالوگ اپ‌های پرتال و قالب‌های کامل کلاینت.
 
-### روتینگ، اوت‌باند و پروتکل‌ها
-- **Ledger Routing و Outbounds با اسکوپ نود:** تعیین شفاف نود هدف (`همه نودها` یا نودهای خاص)، انتخاب چندتایی Inbound، فرم ویژوال Rule Builder بدون نیاز به JSON خام، Presetهای یک‌کلیکی و ایمپورت از لینک (`vless://` و `hy2://`).
-- **پشتیبانی از بیش از ۲۰ پروتکل از طریق `Zurvan`:** `VLESS` (ورکر رسمی REALITY، رمزنگاری پساکوانتومی `mlkem768x25519plus`، `XHTTP` و `Split-IP`)، `VMess`، `Trojan`، `Shadowsocks 2022`، `Hysteria 1/2` (Salamander و Port Hopping)، `TUIC v5`، `AnyTLS`، `Naive`، `ShadowTLS`، `WireGuard`، `MASQUE`، تونل‌های DNS و `FinalMask`.
-- **رله اختیاری Cloudflare Worker over WSS:** مدیریت کامل ورکر از داخل پنل (`worker/README.md`) متصل به یک Origin ثابت HTTPS.
+### آنالیتیکس، وب‌هوک HMAC و یادآورها
+- **آمار و IP آنلاین زنده:** آمار جامع کاربران و منابع نود، مشاهده IPهای آنلاین هر کاربر به تفکیک نود، آمار مصرف و ریست هر ادمین، و تنظیم نگهداری/تجمیع داده‌ها.
+- **وب‌هوک ساختاریافته با Outbox ماندگار:** امضای `HMAC-SHA256`، صف ارسال با Retry، پروکسی HTTP/SOCKS5، ارسال به Topicهای تلگرام و یادآور خودکار آستانه حجم و انقضا.
 
-### کاربران، هاست‌ها و سابسکریپشن
-- **مدیریت کاربر:** یادداشت کاربر (CRUD، جستجو، بکاپ/بازیابی)، مودال ۴تب (`Subscription & QR`، `Devices (HWID)`، `Fetch History`، نمودار ترافیک `24h`/`7d`/`30d` با پاکسازی خودکار بالای ۳۵ روز)، فیلترهای هم‌زمان و خروجی امن CSV/JSON.
-- **هاست‌ها و سابسکریپشن چندفرمتی:** تنظیمات Mux و TLS Fragment به‌ازای هر Host (در `xray`، `singbox` و لینک VLESS)، مرتب‌سازی اولویت با Drag &amp; Drop، ابزار پیش‌نمایش چندفرمتی و پورتال دوزبانه فارسی/انگلیسی (RTL) همراه با ۸ دیپ‌لینک کلاینت.
-
-### امنیت و تجربه کاربری
-- **احراز هویت سخت‌سازی‌شده:** هش Argon2id، Passkey/WebAuthn و TOTP 2FA، محافظت CSRF، کنترل دسترسی RBAC (شامل کلیدهای محدود `provisioning`) و گاوصندوق رمزنگاری‌شده AES-256-GCM.
-- **رابط تمام‌آفلاین:** ادیتور Monaco باندل‌شده محلی (`worker-src 'self' blob:`)، پشتیبانی کامل فارسی (RTL) و انگلیسی (LTR) و بیلد code-split داخل باینری Rust.
+### امنیت، نقش‌های سفارشی، اکوسیستم تلگرام و CLI
+- **کنترل دسترسی پیشرفته:** قالب‌های `RolePolicy`، کلیدهای API با محدودیت تعداد درخواست (`request_limit`) و تاریخ انقضا و قابلیت چرخش، عملیات گروهی، پاکسازی خودکار منقضی‌ها و ریست سالانه/دوره‌ای.
+- **ورود با Telegram Mini App + ربات و SDK:** احراز هویت HMAC مینی‌اپ متصل به آیدی تلگرام ادمین، ربات مدیریتی مستقل در `companion/didvan-bot/` و کتابخانه رسمی Async پایتون در `sdk/python/didvan_sdk/`.
+- **ابزارهای عملیاتی و ۳۰+ متغیر محیطی:** CLIهای `didvan` و `didvan-node`، کلید موقت یک‌بارمصرف، صف دستور ریموت نود، بکاپ چندتکه تلگرام (`DIDVAN_BACKUP_SPLIT_MB`)، بسته شبکه‌های تحریمی (`packaging/iran-sanction/`) و مرجع کامل متغیرهای محیطی در [docs/configuration-env.md](docs/configuration-env.md).
 
 ---
-
-## راه‌اندازی هماهنگ
-
-این امکانات در شاخهٔ توسعه پیشنهاد شده‌اند. برای آزمایش از ساخت هماهنگ دیدوان، عامل و [Zurvan](https://github.com/Zurvan-Core/Zurvan) و یک دیتابیس جدا استفاده کنید. پیش از هر ارتقا، دیتابیس، کلیدها و دفتر مصرف همهٔ نودها را پشتیبان بگیرید. [مراحل ارتقا و بازگشت](RELEASE.md) و [تنظیم مستقل دو سمت Split-IP](docs/split-ip-fa.md) را بخوانید.
 
 ## ساخت و راستی‌آزمایی
 
 <div dir="ltr">
 
 ```bash
-export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web run build
 cargo build --workspace --locked --release
 cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
-bash packaging/package-release.sh
 ```
 
 </div>
@@ -72,31 +68,22 @@ bash packaging/package-release.sh
 
 ## مستندات و نقشه راه
 
-
 | سند | توضیح |
 | :--- | :--- |
-| [docs/getting-started.md](docs/getting-started.md) | نصب از آرشیو ریلیز، استقرار Docker/RustOps، دستورات CLI و اولین ورود |
-| [docs/roadmap/README.md](docs/roadmap/README.md) | نقشه راه کامل مهندسی (موج‌های ۰ تا ۳: هاردنینگ، Xray v26/SRR/QC، ناوگان/Smart IP Limit و ارتقای `Zurvan`) |
-| [RUSTOPS.md](RUSTOPS.md) | ساخت ایمیج، شبکه خصوصی و استقرار RustOps |
-| [RELEASE.md](RELEASE.md) | راه‌اندازی managed ledger، بازیابی و محدودیت‌های تست |
-| [راهنمای فارسی](docs/split-ip-fa.md) و [نمونه‌های JSON](docs/split-ip.md) | راهنمای Split-IP با XHTTP، TLS و REALITY |
-| [worker/README.md](worker/README.md) | راهنمای Cloudflare Worker over WSS |
-| [docs/api-reference.md](docs/api-reference.md) | مستندات REST و Provisioning API |
-| [docs/configuration-env.md](docs/configuration-env.md) | مرجع متغیرهای محیطی سرور و ایجنت |
-| [docs/security-auth.md](docs/security-auth.md) | احراز هویت، RBAC، Passkey، TOTP و فایروال `nftables` |
+| [https://theholecore.github.io/fa/](https://theholecore.github.io/fa/) | وب‌سایت رسمی مستندات دوزبانه (GitHub Pages) |
+| [docs/subscription-engine.md](docs/subscription-engine.md) | موتور اشتراک، متغیرهای `{LOAD}`، متغیرهای تو‌در‌تو و هدرهای Happ/Hiddify |
+| [docs/configuration-env.md](docs/configuration-env.md) | مرجع کامل ۳۰+ متغیر محیطی کنترلر و ایجنت |
+| [docs/api-reference.md](docs/api-reference.md) | مستندات REST، Provisioning، آنالیتیکس، وب‌هوک، RBAC و Mini App |
+| [docs/getting-started.md](docs/getting-started.md) | نصب از آرشیو ریلیز، Docker/RustOps، CLI و راه‌اندازی اولیه |
+| [docs/split-ip-fa.md](docs/split-ip-fa.md) و [docs/split-ip.md](docs/split-ip.md) | راهنمای Split-IP با XHTTP، TLS و REALITY |
+| [docs/roadmap/README.md](docs/roadmap/README.md) | نقشه راه مهندسی و [ماتریس امکانات PasarGuard](docs/roadmap/00-pasarguard-feature-gaps.md) |
+| [RUSTOPS.md](RUSTOPS.md) و [RELEASE.md](RELEASE.md) | استقرار RustOps، دفتر کل managed، بکاپ و بازیابی |
 
 ---
 
-## امنیت و مشارکت
+## امنیت و لایسنس
 
-- **گزارش آسیب‌پذیری امنیتی:** issue عمومی باز نکنید؛ از طریق [GitHub Security Advisories](https://github.com/Zurvan-Core/Didvan/security/advisories/new) محرمانه گزارش دهید ([SECURITY.md](SECURITY.md)).
-- **مشارکت:** پیش از ارسال PR، فایل‌های [CONTRIBUTING.md](CONTRIBUTING.md) و [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) را مطالعه کنید.
-
----
-
-## لایسنس و منبع
-
-منتشرشده تحت لایسنس **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)).
-
+- گزارش آسیب‌پذیری‌های امنیتی از طریق [GitHub Security Advisories](https://github.com/theholecore/gozar/security/advisories/new) ([SECURITY.md](SECURITY.md)).
+- منتشرشده تحت لایسنس **GNU Affero General Public License v3.0 (AGPL-3.0)** ([LICENSE](LICENSE)).
 
 </div>
