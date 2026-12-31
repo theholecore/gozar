@@ -59,7 +59,7 @@ export function XhttpFields({ draft, change, split }: {
           {t("Leave blank for defaults. Enter a number or a range such as 4-8. Set only one of the two connection limits per direction.")}
         </p>
         <p className="text-xs leading-relaxed text-[#FDFDFD]/70">
-          {t("Zurvan automatically adjusts HTTP/2 windows and prefers healthy connections. Xray and Throne receive standard XMUX limits.")}
+          {t("thehole automatically adjusts HTTP/2 windows and prefers healthy connections. Xray and Throne receive standard XMUX limits.")}
         </p>
       </div>
       <div className={split ? "grid gap-4 sm:grid-cols-2" : ""}>

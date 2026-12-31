@@ -1020,7 +1020,7 @@ pub fn render_subscription<'a>(
                     "vless" | "vmess" | "trojan" | "shadowsocks" | "hysteria2" | "tuic" => {
                         let mut label = name.to_owned();
                         let mut suffix = 1;
-                        while matches!(label.as_str(), "Auto" | "Didvan" | "DIRECT" | "REJECT")
+                        while matches!(label.as_str(), "Auto" | "Gozar" | "DIRECT" | "REJECT")
                             || proxy_names.contains(&label)
                         {
                             suffix += 1;
@@ -1157,7 +1157,7 @@ pub fn render_subscription<'a>(
             }
             let _ = writeln!(
                 yaml,
-                "proxy-groups:\n  - name: Didvan\n    type: select\n    proxies:"
+                "proxy-groups:\n  - name: Gozar\n    type: select\n    proxies:"
             );
             if proxy_names.len() > 1 {
                 let _ = writeln!(yaml, "      - Auto");
@@ -1174,7 +1174,7 @@ pub fn render_subscription<'a>(
                     let _ = writeln!(yaml, "      - \"{}\"", escape_toml(name));
                 }
             }
-            let _ = writeln!(yaml, "rules:\n  - MATCH,Didvan");
+            let _ = writeln!(yaml, "rules:\n  - MATCH,Gozar");
             ("text/yaml; charset=utf-8", yaml)
         }
         "singbox" => {

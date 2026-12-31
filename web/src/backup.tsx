@@ -226,7 +226,7 @@ function Backup() {
       <header className="flex items-center justify-between gap-3 border-b border-[#6E6E6E]/30 py-5">
         <div className="flex items-center gap-3">
           <img src="/logo.png" width="36" height="36" alt="" />
-          <h1 className="text-lg font-semibold">{bi("Didvan Backup", "پشتیبان دیدوان")}</h1>
+          <h1 className="text-lg font-semibold">{bi("Gozar Backup", "پشتیبان گذر")}</h1>
         </div>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="ghost" onClick={() => setLocale(fa ? "en" : "fa")}>

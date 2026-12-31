@@ -203,7 +203,7 @@ export function StructuredWebhookPanel() {
                       prev.map((row, i) => (i === idx ? { ...row, url: e.target.value } : row)),
                     )
                   }
-                  placeholder="https://bot.example.com/webhooks/didvan"
+                  placeholder="https://bot.example.com/webhooks/gozar"
                   className="font-mono text-xs"
                 />
               </div>

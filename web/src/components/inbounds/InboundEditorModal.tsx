@@ -1458,7 +1458,7 @@ export function InboundEditorModal({
                         </FormRow>
                         <FormRow
                           label="Allow All Active Users"
-                          hint="When enabled, all active Didvan users can connect to this inbound."
+                          hint="When enabled, all active Gozar users can connect to this inbound."
                         >
                           <Switch checked={allowAllUsers} onCheckedChange={setAllowAllUsers} />
                         </FormRow>

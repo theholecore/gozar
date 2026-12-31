@@ -126,7 +126,7 @@ export function MigrationTrial({ file, report }: { file: File; report: Report })
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-sm font-medium">
           <Database className="size-4 text-[#007BB5]" />
-          {t("Trial Migration to Didvan")}
+          {t("Trial Migration to Gozar")}
         </h3>
         {(phase === "idle" || phase === "failed") && (
           <Button size="sm" onClick={prepare}>

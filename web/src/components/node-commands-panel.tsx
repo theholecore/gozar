@@ -103,7 +103,7 @@ export function NodeCommandsAndHealthPanel({ nodes }: { nodes: NodeRecord[] }) {
                 options={[
                   { value: "ping", label: "Ping Agent" },
                   { value: "reload_core", label: "Hot Reload Zurvan" },
-                  { value: "restart_core", label: "Restart Zurvan Service" },
+                  { value: "restart_core", label: "Restart thehole Service" },
                   { value: "collect_logs", label: "Collect Health Snapshot" },
                 ]}
               />

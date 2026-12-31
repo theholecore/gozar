@@ -223,7 +223,7 @@ export function AuthPage({
   onAuthenticated: (admin: AdminView) => void;
 }) {
   const { t, locale } = useI18n();
-  const docsUrl = "https://github.com/Zurvan-Core/Didvan/tree/master/docs";
+  const docsUrl = "https://theholecore.github.io/";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
@@ -241,7 +241,7 @@ export function AuthPage({
         ? await api.login(username, password, totpCode)
         : await api.setup(username, password);
       setCsrfToken(res.csrf_token);
-      toast.success(initialized ? t("Signed in to Didvan") : t("SuperAdmin created"));
+      toast.success(initialized ? t("Signed in to Gozar") : t("SuperAdmin created"));
       onAuthenticated(res.admin);
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("Authentication failed");
@@ -276,11 +276,11 @@ export function AuthPage({
         >
           <img
             src={`${getBasePath()}/logo.png`}
-            alt={locale === "fa" ? "دیدوان" : "Didvan"}
+            alt={locale === "fa" ? "گذر" : "Gozar"}
             className="h-9 w-9 object-contain"
           />
           <span className="text-base font-semibold tracking-tight text-[#FDFDFD]">
-            {locale === "fa" ? "دیدوان · Didvan" : "Didvan"}
+            {locale === "fa" ? "گذر · Gozar" : "Gozar"}
           </span>
         </a>
         <div className="flex items-center gap-2 text-xs">
@@ -293,7 +293,7 @@ export function AuthPage({
             {t("shell.docs")}
           </a>
           <a
-            href="https://github.com/Zurvan-Core/Didvan"
+            href="https://github.com/theholecore/gozar"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden sm:inline-flex rounded-lg bg-[#242424] hover:bg-[#2C2C2C] px-3 py-1.5 font-mono text-[#FDFDFD]/80 hover:text-[#FDFDFD] transition-[background-color,color] duration-150"

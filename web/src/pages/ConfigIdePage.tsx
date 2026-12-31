@@ -39,7 +39,7 @@ export function ConfigIdePage() {
     const res = await refetchSynth();
     if (res.data) {
       setEditorText(res.data.config_toml);
-      toast.info(t("Synthesized canonical Zurvan TOML from database"));
+      toast.info(t("Synthesized canonical thehole TOML from database"));
     }
   };
 
@@ -47,7 +47,7 @@ export function ConfigIdePage() {
     setBusy(true);
     setErrorMsg(null);
     try {
-      await proxyApi.reloadConfig(editorText, "Applied from Didvan Config IDE");
+      await proxyApi.reloadConfig(editorText, "Applied from Gozar Config IDE");
       toast.success(t("Config validated and hot-reloaded (0 dropped sessions)"));
       void refetchRevisions();
     } catch (err) {
@@ -76,7 +76,7 @@ export function ConfigIdePage() {
       const out = await proxyApi.convertLegacy(importFormat, importText);
       if (out.success && out.stdout.trim()) {
         setEditorText(out.stdout);
-        toast.success(t("Converted legacy config into Zurvan TOML"));
+        toast.success(t("Converted legacy config into thehole TOML"));
       } else {
         setErrorMsg(out.stderr || t("Conversion returned empty output"));
       }

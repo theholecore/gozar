@@ -353,11 +353,11 @@ export function PublicPortalPage({ token }: { token: string }) {
         >
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-[#242424] border border-[#6E6E6E]/25 flex items-center justify-center overflow-hidden">
-              <img src={`${getBasePath()}/logo.png`} alt="Didvan" className="h-7 w-7 object-contain" />
+              <img src={`${getBasePath()}/logo.png`} alt="Gozar" className="h-7 w-7 object-contain" />
             </div>
             <div>
               <div className="text-base font-semibold text-[#FDFDFD]">
-                {fa ? "اشتراک دیدوان" : "Didvan Subscription"}
+                {fa ? "اشتراک گذر" : "Gozar Subscription"}
               </div>
               <div className="text-xs text-[#6E6E6E]">
                 {fa ? "تأیید دسترسی ناموفق بود" : "Access Verification Failed"}
@@ -415,7 +415,7 @@ export function PublicPortalPage({ token }: { token: string }) {
   const alertMsg = statusAlertMessage(data.status, fa);
   const statusTone = data.status === "active" ? "blue" : "orange";
   const barColor = data.status !== "active" || usagePct > 85 ? "#F08700" : "#007BB5";
-  const brandTitle = data.profile_title?.trim() || (fa ? "اشتراک دیدوان" : "Didvan Subscription");
+  const brandTitle = data.profile_title?.trim() || (fa ? "اشتراک گذر" : "Gozar Subscription");
   const profileName = data.profile_title?.trim() || data.username;
   const supportUrl = data.support_url?.trim() || "";
   const webPageUrl = data.profile_web_page_url?.trim() || "";
@@ -474,7 +474,7 @@ export function PublicPortalPage({ token }: { token: string }) {
             <div className="h-10 w-10 shrink-0 rounded-xl bg-[#242424] border border-[#6E6E6E]/25 flex items-center justify-center overflow-hidden">
               <img
                 src={`${getBasePath()}/logo.png`}
-                alt="Didvan"
+                alt="Gozar"
                 className="h-7 w-7 object-contain"
                 onError={(e) => {
                   e.currentTarget.style.display = "none";

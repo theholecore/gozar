@@ -153,8 +153,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { t, dir, locale, setLocale } = useI18n();
-  const docsUrl = "https://github.com/Zurvan-Core/Didvan/tree/master/docs";
-  const repoUrl = "https://github.com/Zurvan-Core/Didvan";
+  const docsUrl = "https://theholecore.github.io/";
+  const repoUrl = "https://github.com/theholecore/gozar";
   const sections: Record<string, string> = {
     clients: locale === "fa" ? "کاربران و اشتراک" : "Clients & Access",
     nodes: locale === "fa" ? "زیرساخت" : "Infrastructure",
@@ -375,16 +375,16 @@ export function AppShell({
               whileTap={{ scale: 0.97 }}
               transition={SPRING_TACTILE}
               onClick={() => onNavigate("/")}
-              title={locale === "fa" ? "صفحه اصلی پنل دیدوان" : "Didvan Overview"}
+              title={locale === "fa" ? "صفحه اصلی پنل گذر" : "Gozar Overview"}
               className="flex items-center gap-2.5 min-w-0 border-0 bg-transparent p-0 text-[#FDFDFD] cursor-pointer text-start"
             >
               <img
                 src={`${getBasePath()}/logo.png`}
-                alt={locale === "fa" ? "دیدوان" : "Didvan"}
+                alt={locale === "fa" ? "گذر" : "Gozar"}
                 className="h-8 w-8 shrink-0 object-contain"
               />
               <span className="text-lg font-semibold tracking-tight leading-none truncate">
-                {locale === "fa" ? "دیدوان" : "Didvan"}
+                {locale === "fa" ? "گذر" : "Gozar"}
               </span>
             </motion.button>
           )}
@@ -467,11 +467,11 @@ export function AppShell({
                 >
                   <img
                     src={`${getBasePath()}/logo.png`}
-                    alt={locale === "fa" ? "دیدوان" : "Didvan"}
+                    alt={locale === "fa" ? "گذر" : "Gozar"}
                     className="h-7 w-7 shrink-0 object-contain"
                   />
                   <span className="text-sm font-semibold">
-                    {locale === "fa" ? "دیدوان" : "Didvan"}
+                    {locale === "fa" ? "گذر" : "Gozar"}
                   </span>
                 </button>
                 <Button
@@ -507,7 +507,7 @@ export function AppShell({
             {title && (
               <div className="hidden lg:flex items-center gap-3 text-sm me-4">
                 <span className="text-[#FDFDFD]/60">
-                  {locale === "fa" ? "دیدوان" : "Didvan"}
+                  {locale === "fa" ? "گذر" : "Gozar"}
                 </span>
                 <span className="opacity-50">/</span>
                 <strong>{t(title)}</strong>
@@ -548,7 +548,7 @@ export function AppShell({
               href={repoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title="GitHub — Zurvan-Core/Didvan"
+              title="GitHub — theholecore/gozar"
               className="hidden lg:inline-flex items-center gap-1 rounded-lg bg-[#242424] hover:bg-[#2C2C2C] px-2.5 py-1.5 text-xs font-mono text-[#FDFDFD]/80 hover:text-[#FDFDFD] transition-[background-color,color] duration-150"
             >
               <span>GitHub</span>

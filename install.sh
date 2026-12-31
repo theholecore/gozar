@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DIDVAN_REPO="Zurvan-Core/Didvan"
-ZURVAN_REPO="Zurvan-Core/Zurvan"
+DIDVAN_REPO="theholecore/gozar"
+ZURVAN_REPO="theholecore/thehole"
 INSTALL_DIR="/usr/local/bin"
 DATA_DIR="/var/lib/didvan"
 CONFIG_DIR="/etc/didvan"
@@ -38,7 +38,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 if [ "$(uname -s)" != "Linux" ]; then
-  fail "Didvan server installer supports Linux only."
+  fail "Gozar server installer supports Linux only."
 fi
 
 RAW_ARCH="$(uname -m)"
@@ -91,49 +91,92 @@ download_release_asset() {
   local repo="$1"
   local asset_name="$2"
   local out_file="$3"
+  shift 3
+  local fallbacks=("$@")
+  local candidates=("$asset_name" "${fallbacks[@]}")
 
+  local auth_args=()
   if [ -n "$GH_AUTH_TOKEN" ]; then
-    local api_json asset_id
-    api_json="$(curl -fsSL \
-      -H "Authorization: Bearer ${GH_AUTH_TOKEN}" \
+    auth_args=(-H "Authorization: Bearer ${GH_AUTH_TOKEN}")
+  fi
+
+  local api_json=""
+  api_json="$(curl -fsSL "${auth_args[@]}" \
+    -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null || true)"
+  if [ -z "$api_json" ]; then
+    api_json="$(curl -fsSL "${auth_args[@]}" \
       -H "Accept: application/vnd.github+json" \
-      "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null || true)"
-    if [ -z "$api_json" ]; then
-      api_json="$(curl -fsSL \
-        -H "Authorization: Bearer ${GH_AUTH_TOKEN}" \
-        -H "Accept: application/vnd.github+json" \
-        "https://api.github.com/repos/${repo}/releases?per_page=1" 2>/dev/null || true)"
-    fi
-    asset_id="$(printf '%s' "$api_json" | tr ',' '\n' | awk -v name="\"name\":\"${asset_name}\"" '
-      /"id":[0-9]+/ { id=$0; sub(/.*"id":/, "", id); sub(/[^0-9].*/, "", id) }
-      index($0, name) > 0 { print id; exit }
-    ' || true)"
+      "https://api.github.com/repos/${repo}/releases?per_page=1" 2>/dev/null || true)"
+  fi
+
+  if [ -n "$api_json" ]; then
+    local resolved_name="" asset_id=""
+    for cand in "${candidates[@]}"; do
+      asset_id="$(printf '%s' "$api_json" | tr ',' '\n' | awk -v name="\"name\":\"${cand}\"" '
+        /"id":[0-9]+/ { id=$0; sub(/.*"id":/, "", id); sub(/[^0-9].*/, "", id) }
+        index($0, name) > 0 { print id; exit }
+      ' || true)"
+      if [ -n "$asset_id" ]; then
+        resolved_name="$cand"
+        break
+      fi
+    done
+
     if [ -z "$asset_id" ] && command -v python3 >/dev/null 2>&1; then
-      asset_id="$(printf '%s' "$api_json" | python3 -c '
+      local py_out
+      py_out="$(printf '%s' "$api_json" | python3 -c '
 import json, sys
-target = sys.argv[1]
+arch = sys.argv[1]
+cands = sys.argv[2:]
 data = json.load(sys.stdin)
 rel = data[0] if isinstance(data, list) and data else data
-for a in rel.get("assets", []):
-    if a.get("name") == target:
-        print(a["id"])
-        break
-' "$asset_name" 2>/dev/null || true)"
+assets = rel.get("assets", []) if isinstance(rel, dict) else []
+for target in cands:
+    for a in assets:
+        if a.get("name") == target:
+            print(f"{a[\"id\"]}\t{target}")
+            sys.exit(0)
+arch_keys = ["arm64", "aarch64"] if arch == "arm64" else ["amd64", "x86_64"]
+for a in assets:
+    name = (a.get("name") or "")
+    low = name.lower()
+    if "linux" in low and "android" not in low and low.endswith(".tar.gz") and any(k in low for k in arch_keys):
+        print(f"{a[\"id\"]}\t{name}")
+        sys.exit(0)
+' "$ARCH" "${candidates[@]}" 2>/dev/null || true)"
+      if [ -n "$py_out" ]; then
+        asset_id="${py_out%%$'\t'*}"
+        resolved_name="${py_out#*$'\t'}"
+      fi
     fi
+
     if [ -n "$asset_id" ]; then
-      curl -fL --progress-bar \
-        -H "Authorization: Bearer ${GH_AUTH_TOKEN}" \
-        -H "Accept: application/octet-stream" \
-        "https://api.github.com/repos/${repo}/releases/assets/${asset_id}" \
-        -o "$out_file" \
-        || fail "Failed to download ${asset_name} from ${repo} via GitHub API."
-      return 0
+      if [ -n "$GH_AUTH_TOKEN" ]; then
+        curl -fL --progress-bar \
+          -H "Authorization: Bearer ${GH_AUTH_TOKEN}" \
+          -H "Accept: application/octet-stream" \
+          "https://api.github.com/repos/${repo}/releases/assets/${asset_id}" \
+          -o "$out_file" \
+          || fail "Failed to download ${resolved_name:-$asset_name} from ${repo} via GitHub API."
+        return 0
+      elif [ -n "$resolved_name" ]; then
+        local resolved_url="https://github.com/${repo}/releases/latest/download/${resolved_name}"
+        if curl -fL --progress-bar "$resolved_url" -o "$out_file"; then
+          return 0
+        fi
+      fi
     fi
   fi
 
-  local public_url="https://github.com/${repo}/releases/latest/download/${asset_name}"
-  curl -fL --progress-bar "$public_url" -o "$out_file" \
-    || fail "Failed to download ${public_url}. If ${repo} is private, export GITHUB_TOKEN or store credentials in ~/.git-credentials and ensure a release is published."
+  for cand in "${candidates[@]}"; do
+    local public_url="https://github.com/${repo}/releases/latest/download/${cand}"
+    if curl -fL --progress-bar "$public_url" -o "$out_file" 2>/dev/null; then
+      return 0
+    fi
+  done
+
+  fail "Failed to download ${asset_name} from ${repo}. If ${repo} is private, export GITHUB_TOKEN or store credentials in ~/.git-credentials and ensure a release is published."
 }
 
 rand_hex() {
@@ -172,7 +215,7 @@ pick_random_port() {
 
 printf "\n"
 printf "%s%s  ╔══════════════════════════════════════════════════════╗%s\n" "$C_BLUE" "$C_BOLD" "$C_RESET"
-printf "%s%s  ║%s  %s◈ DIDVAN INSTALLER%s  %sLinux %s%s                     %s%s║%s\n" \
+printf "%s%s  ║%s  %s◈ GOZAR INSTALLER%s   %sLinux %s%s                     %s%s║%s\n" \
   "$C_BLUE" "$C_BOLD" "$C_RESET" "$C_WHITE$C_BOLD" "$C_RESET" "$C_GREY" "$ARCH" "$C_RESET" "$C_BLUE" "$C_BOLD" "$C_RESET"
 printf "%s%s  ╚══════════════════════════════════════════════════════╝%s\n\n" "$C_BLUE" "$C_BOLD" "$C_RESET"
 
@@ -181,14 +224,14 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 mkdir -p "$DATA_DIR" "$CONFIG_DIR" "$ZURVAN_DIR"
 
-DIDVAN_ASSET="didvan-linux-${ARCH}.tar.gz"
-ZURVAN_ASSET="zurvan-linux-${ARCH}.tar.gz"
+DIDVAN_ASSET="gozar-linux-${ARCH}.tar.gz"
+ZURVAN_ASSET="thehole-linux-${ARCH}.tar.gz"
 
-info "Downloading Didvan latest release (${DIDVAN_ASSET})..."
-download_release_asset "$DIDVAN_REPO" "$DIDVAN_ASSET" "${TMP_DIR}/${DIDVAN_ASSET}"
+info "Downloading Gozar latest release (${DIDVAN_ASSET})..."
+download_release_asset "$DIDVAN_REPO" "$DIDVAN_ASSET" "${TMP_DIR}/${DIDVAN_ASSET}" "didvan-linux-${ARCH}.tar.gz"
 
-info "Downloading Zurvan Core latest release (${ZURVAN_ASSET})..."
-download_release_asset "$ZURVAN_REPO" "$ZURVAN_ASSET" "${TMP_DIR}/${ZURVAN_ASSET}"
+info "Downloading thehole Core latest release (${ZURVAN_ASSET})..."
+download_release_asset "$ZURVAN_REPO" "$ZURVAN_ASSET" "${TMP_DIR}/${ZURVAN_ASSET}" "zurvan-linux-${ARCH}.tar.gz"
 
 mkdir -p "${TMP_DIR}/didvan" "${TMP_DIR}/zurvan"
 tar -xzf "${TMP_DIR}/${DIDVAN_ASSET}" -C "${TMP_DIR}/didvan"
@@ -200,14 +243,22 @@ if systemctl is-active --quiet didvan.service 2>/dev/null; then
 fi
 
 info "Installing binaries to ${INSTALL_DIR}..."
-install -m 755 "${TMP_DIR}/didvan/didvan-server" "${INSTALL_DIR}/didvan-server"
-if [ -f "${TMP_DIR}/didvan/didvan-agent" ]; then
-  install -m 755 "${TMP_DIR}/didvan/didvan-agent" "${INSTALL_DIR}/didvan-agent"
+PANEL_BIN_SRC="$(find "${TMP_DIR}/didvan" -type f \( -name 'didvan-server' -o -name 'didvan' \) | head -n 1 || true)"
+if [ -f "${TMP_DIR}/didvan/didvan-server" ]; then
+  PANEL_BIN_SRC="${TMP_DIR}/didvan/didvan-server"
 fi
-if [ -f "${TMP_DIR}/didvan/didvan" ]; then
+[ -n "$PANEL_BIN_SRC" ] || fail "Could not find panel binary inside Gozar release archive."
+install -m 755 "$PANEL_BIN_SRC" "${INSTALL_DIR}/didvan-server"
+AGENT_BIN_SRC="$(find "${TMP_DIR}/didvan" -type f -name 'didvan-agent' | head -n 1 || true)"
+if [ -n "$AGENT_BIN_SRC" ]; then
+  install -m 755 "$AGENT_BIN_SRC" "${INSTALL_DIR}/didvan-agent"
+fi
+if [ -f "${TMP_DIR}/didvan/didvan" ] && [ "${TMP_DIR}/didvan/didvan" != "$PANEL_BIN_SRC" ]; then
   install -m 755 "${TMP_DIR}/didvan/didvan" "${INSTALL_DIR}/didvan"
 fi
-install -m 755 "${TMP_DIR}/zurvan/zurvan" "${INSTALL_DIR}/zurvan"
+CORE_BIN_SRC="$(find "${TMP_DIR}/zurvan" -type f -name 'zurvan' | head -n 1 || true)"
+[ -n "$CORE_BIN_SRC" ] || fail "Could not find core binary inside thehole release archive."
+install -m 755 "$CORE_BIN_SRC" "${INSTALL_DIR}/zurvan"
 
 FRESH_INSTALL="false"
 if [ ! -f "$ENV_FILE" ]; then
@@ -426,7 +477,7 @@ if [ -d "/etc/systemd/system" ]; then
   else
     cat > /etc/systemd/system/didvan.service <<EOF
 [Unit]
-Description=Didvan Proxy Control Plane for Zurvan Core
+Description=Gozar Proxy Control Plane for thehole Core
 After=network-online.target
 Wants=network-online.target
 
@@ -453,7 +504,7 @@ fi
 
 printf "\n"
 printf "%s%s  ╔══════════════════════════════════════════════════════╗%s\n" "$C_BLUE" "$C_BOLD" "$C_RESET"
-printf "%s%s  ║%s  %s✓ DIDVAN INSTALLED & RUNNING%s                       %s%s║%s\n" \
+printf "%s%s  ║%s  %s✓ GOZAR INSTALLED & RUNNING%s                        %s%s║%s\n" \
   "$C_BLUE" "$C_BOLD" "$C_RESET" "$C_WHITE$C_BOLD" "$C_RESET" "$C_BLUE" "$C_BOLD" "$C_RESET"
 printf "%s%s  ╚══════════════════════════════════════════════════════╝%s\n\n" "$C_BLUE" "$C_BOLD" "$C_RESET"
 printf "  %sPanel URL%s    %s%s://%s:%s%s%s\n" "$C_GREY" "$C_RESET" "$C_WHITE$C_BOLD" "$PANEL_SCHEME" "$PANEL_HOST" "$PANEL_PORT" "$PANEL_PATH" "$C_RESET"

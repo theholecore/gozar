@@ -226,7 +226,7 @@ export function SubscriptionsPage() {
                         onChange={(e) =>
                           setSubDraft({ ...subDraft, profile_title: e.target.value })
                         }
-                        placeholder="Didvan VPN"
+                        placeholder="Gozar VPN"
                       />
                     </label>
                     <label className="space-y-1">

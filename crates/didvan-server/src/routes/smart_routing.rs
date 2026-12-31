@@ -261,7 +261,7 @@ pub async fn update_smart_iran_routing(
     if need_download {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(45))
-            .user_agent("Didvan-Panel")
+            .user_agent("Gozar-Panel")
             .build()
             .map_err(|e| ApiError::Internal(format!("HTTP client error: {e}")))?;
 

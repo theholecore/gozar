@@ -342,7 +342,7 @@ export function OverviewPage({
             </p>
           )}
           {rollupPoints.length === 0 ? (
-            <div className="flex h-36 items-center justify-center rounded-lg bg-[#161616] border border-[#6E6E6E]/20 text-xs text-[#6E6E6E]">{t("Hourly traffic buckets will appear here as users transfer data through Zurvan.")}</div>
+            <div className="flex h-36 items-center justify-center rounded-lg bg-[#161616] border border-[#6E6E6E]/20 text-xs text-[#6E6E6E]">{t("Hourly traffic buckets will appear here as users transfer data through thehole.")}</div>
           ) : (
             <TrafficRollupChart points={rollupPoints} height={184} />
           )}

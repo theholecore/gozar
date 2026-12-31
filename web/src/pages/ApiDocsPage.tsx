@@ -48,7 +48,7 @@ const DOC_SECTIONS: DocSection[] = [
     group: "Getting Started",
     title: "Introduction & Quickstart",
     intro:
-      "Didvan exposes a JSON-first REST API under /api/v1 alongside public client subscription endpoints (/sub/{token}) and Prometheus metrics (/metrics). All routes are served directly from the single Rust binary with zero external proxy dependencies.",
+      "Gozar exposes a JSON-first REST API under /api/v1 alongside public client subscription endpoints (/sub/{token}) and Prometheus metrics (/metrics). All routes are served directly from the single Rust binary with zero external proxy dependencies.",
     callout: {
       tone: "blue",
       title: "Live OpenAPI 3.1 Schema",
@@ -57,8 +57,8 @@ const DOC_SECTIONS: DocSection[] = [
     tableTitle: "Core Base Paths",
     tableHeaders: ["Prefix", "Auth", "Purpose"],
     tableRows: [
-      ["/api/v1/*", "Session Cookie or API Key", "Control plane CRUD, Zurvan lifecycle, users, fleet, backups"],
-      ["/sub/{token}", "Public Token", "Auto-detecting Base64, Raw, Clash/Meta YAML, Sing-Box JSON, Xray JSON, Zurvan TOML, Outline JSON, or WireGuard .conf"],
+      ["/api/v1/*", "Session Cookie or API Key", "Control plane CRUD, thehole core lifecycle, users, fleet, backups"],
+      ["/sub/{token}", "Public Token", "Auto-detecting Base64, Raw, Clash/Meta YAML, Sing-Box JSON, Xray JSON, thehole TOML, Outline JSON, or WireGuard .conf"],
       ["/portal/{token}", "Public Token", "Client-facing bilingual web portal with QR codes, usage & HWID-aware app catalog"],
       ["/metrics", "Optional Bearer Token / ACL", "Prometheus text exposition (CPU, RAM, users, nodes, bans; guarded by DIDVAN_METRICS_TOKEN)"],
     ],
@@ -134,16 +134,16 @@ const DOC_SECTIONS: DocSection[] = [
   {
     id: "zurvan-core",
     group: "Core Engine",
-    title: "Zurvan Lifecycle & Hot Reload",
+    title: "thehole Lifecycle & Hot Reload",
     intro:
-      "Control the local Zurvan process directly, validate TOML before applying, reload configuration, and invoke native CLI diagnostics (doctor, keygen, reality-check).",
+      "Control the local thehole core process directly, validate TOML before applying, reload configuration, and invoke native CLI diagnostics (doctor, keygen, reality-check).",
     endpoints: [
       {
         id: "zurvan-start",
         method: "POST",
         path: "/api/v1/zurvan/start",
-        title: "Start Zurvan",
-        summary: "Bootstraps a valid default zurvan.toml if missing and spawns the supervised Zurvan process.",
+        title: "Start thehole Core",
+        summary: "Bootstraps a valid default zurvan.toml if missing and spawns the supervised thehole core process.",
         role: "Admin",
         curl: `curl -b cookies.txt -X POST http://127.0.0.1:8443/api/v1/zurvan/start \\\n  -H "X-CSRF-Token: <csrf>"`,
         typescript: `await apiFetch("/zurvan/start", { method: "POST" });`,
@@ -158,7 +158,7 @@ const DOC_SECTIONS: DocSection[] = [
         summary: "Runs zurvan check on the submitted TOML, persists a versioned revision snapshot, writes config_path, and triggers arc-swap reload.",
         role: "Admin",
         params: [
-          { field: "config_toml", type: "string", required: "Yes", description: "Complete canonical Zurvan TOML document" },
+          { field: "config_toml", type: "string", required: "Yes", description: "Complete canonical thehole TOML document" },
           { field: "summary", type: "string | null", required: "No", description: "Revision description stored in history" },
         ],
         curl: `curl -b cookies.txt -X POST http://127.0.0.1:8443/api/v1/zurvan/reload \\\n  -H "Content-Type: application/json" \\\n  -H "X-CSRF-Token: <csrf>" \\\n  -d '{"config_toml":"[log]\\nlevel = \\"info\\"","summary":"Enable VLESS"}'`,
@@ -211,8 +211,8 @@ const DOC_SECTIONS: DocSection[] = [
         id: "synthesize-config",
         method: "GET",
         path: "/api/v1/config/synthesize",
-        title: "Synthesize Zurvan TOML",
-        summary: "Generates a complete canonical Zurvan config.toml from all enabled inbounds, outbounds, routing rules, .zrs rule-sets, and Split-DNS settings.",
+        title: "Synthesize thehole TOML",
+        summary: "Generates a complete canonical thehole config.toml from all enabled inbounds, outbounds, routing rules, .zrs rule-sets, and Split-DNS settings.",
         role: "Read Only",
         curl: `curl -b cookies.txt http://127.0.0.1:8443/api/v1/config/synthesize`,
         typescript: `const { config_toml } = await proxyApi.synthesizeConfig();`,
@@ -233,7 +233,7 @@ const DOC_SECTIONS: DocSection[] = [
       ["Default / ?format=base64", "text/plain", "Base64-encoded list of vless://, hy2://, tuic://, ss://, trojan:// URIs"],
       ["Clash / Mihomo / ?format=clash", "text/yaml", "Clash / Mihomo proxies YAML bundle"],
       ["Sing-Box / SFA / ?format=singbox", "application/json", "Sing-Box outbounds JSON bundle"],
-      ["Zurvan / ?format=zurvan", "text/plain", "Native Zurvan TOML outbounds"],
+      ["thehole / ?format=zurvan", "text/plain", "Native thehole TOML outbounds"],
     ],
     endpoints: [
       {
@@ -738,7 +738,7 @@ function EndpointBlock({
 
 export function ApiDocsPage() {
   const { t, locale } = useI18n();
-  const externalDocsUrl = "https://github.com/Zurvan-Core/Didvan/blob/master/docs/api-reference.md";
+  const externalDocsUrl = "https://theholecore.github.io/";
   const [activeId, setActiveId] = useState<string>(DOC_SECTIONS[0].id);
   const [playgroundAuthMode, setPlaygroundAuthMode] = useState<"session" | "api_key">("session");
   const [playgroundApiKey, setPlaygroundApiKey] = useState("");

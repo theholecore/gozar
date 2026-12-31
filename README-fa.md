@@ -1,11 +1,11 @@
 <div dir="rtl">
 
-# دیدوان (گذر)
+# گذر (Gozar)
 
 [English](README.md)
 
 <p align="center">
-  <a href="https://theholecore.github.io/fa/docs/panel/installation"><img src="docs/images/didvan-banner.png" alt="Didvan" width="640"></a>
+  <a href="https://theholecore.github.io/fa/docs/panel/installation"><img src="docs/images/didvan-banner.png" alt="Gozar" width="640"></a>
 </p>
 
 <p align="center">
@@ -18,15 +18,15 @@
 
 ## تصاویر پنل
 
-[![کاربران، مسیریابی، پورتال فارسی و ورود دیدوان](docs/images/showcase.png)](https://theholecore.github.io/fa/)
+[![کاربران، مسیریابی، پورتال فارسی و ورود گذر](docs/images/showcase.png)](https://theholecore.github.io/fa/)
 
 [موتور اشتراک و بار زنده نود](docs/images/screenshot-sub-engine.png) · [کاربران](docs/images/screenshot-users.png) · [مسیریابی](docs/images/screenshot-routing.png) · [پورتال فارسی](docs/images/screenshot-portal-fa.png) · [ورود](docs/images/screenshot-login.png) · [تنظیم تانل](docs/images/screenshot-tunnels.png)
 
 ## معرفی
 
-**دیدوان / گذر (`Didvan / Gozar`)** یک کنترل‌پلین خودمیزبان و memory-safe به زبان **Rust** (`axum`، `tokio`، `sqlx` با SQLite WAL) همراه با رابط وب داخلی **React 19 + TypeScript 7 + Vite** است. این پنل برای مدیریت کاربران، سهمیه ترافیک، ناوگان چندنودی، روتینگ و اوت‌باندهای یکپارچه، هاست‌ها، موتور پیشرفته سابسکریپشن، وب‌هوک HMAC و رله اختیاری Cloudflare Worker روی هسته [**thehole / Zurvan**](https://github.com/theholecore/thehole) طراحی شده است.
+**گذر (`Gozar`)** یک کنترل‌پلین خودمیزبان و memory-safe به زبان **Rust** (`axum`، `tokio`، `sqlx` با SQLite WAL) همراه با رابط وب داخلی **React 19 + TypeScript 7 + Vite** است. این پنل برای مدیریت کاربران، سهمیه ترافیک، ناوگان چندنودی، روتینگ و اوت‌باندهای یکپارچه، هاست‌ها، موتور پیشرفته سابسکریپشن، وب‌هوک HMAC و رله اختیاری Cloudflare Worker روی هسته [**thehole**](https://github.com/theholecore/thehole) طراحی شده است.
 
-> **مرز معماری:** دیدوان روی کنترل دسترسی، مدیریت ناوگان، روتینگ، اشتراک و حسابداری تمرکز دارد. فروش، پرداخت و کیف‌پول از طریق Provisioning API، وب‌هوک HMAC و SDK رسمی پایتون متصل می‌شوند.
+> **مرز معماری:** گذر روی کنترل دسترسی، مدیریت ناوگان، روتینگ، اشتراک و حسابداری تمرکز دارد. فروش، پرداخت و کیف‌پول از طریق Provisioning API، وب‌هوک HMAC و SDK رسمی پایتون متصل می‌شوند.
 
 ---
 

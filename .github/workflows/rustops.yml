@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       core_revision:
-        description: Tested Zurvan commit on GHCR (40 lowercase hex digits)
+        description: Tested thehole commit on GHCR (40 lowercase hex digits)
         type: string
         required: true
 
@@ -22,7 +22,7 @@ jobs:
       contents: read
   publish:
     needs: verify
-    if: github.repository == 'Zurvan-Core/Didvan' && github.ref == 'refs/heads/master'
+    if: github.repository == 'theholecore/gozar' && github.ref == 'refs/heads/production'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           revision="$REVISION"
-          image="ghcr.io/zurvan-core/zurvan:$revision"
+          image="ghcr.io/theholecore/thehole:$revision"
           docker pull "$image"
           test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")" = "$revision"
           echo "image=$image" >> "$GITHUB_OUTPUT"
@@ -58,12 +58,12 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: |
-            ghcr.io/zurvan-core/didvan:rustops
-            ghcr.io/zurvan-core/didvan:${{ github.sha }}
+            ghcr.io/theholecore/gozar:rustops
+            ghcr.io/theholecore/gozar:${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            io.zurvan-core.core.revision=${{ steps.core.outputs.revision }}
+            io.theholecore.core.revision=${{ steps.core.outputs.revision }}
       - name: Check container readiness
         run: |
           set -eu
@@ -72,7 +72,7 @@ jobs:
           export DIDVAN_MASTER_KEY=$(openssl rand -hex 32)
           export DIDVAN_INIT_USERNAME=admin DIDVAN_INIT_PASSWORD=$(openssl rand -hex 20)
           docker run -d --name zurvan --network pair -e DIDVAN_ZURVAN_TOKEN -e ZURVAN_STACK_API=1 -e ZURVAN_LEDGER=/data/core.ledger -v ledger:/data ${{ steps.core.outputs.image }}
-          docker run -d --name didvan --network pair -v panel:/data -e DIDVAN_DATABASE_URL=sqlite:///data/didvan.db -e DIDVAN_ZURVAN_API=http://zurvan:9090 -e DIDVAN_EXTERNAL_CORE=1 -e DIDVAN_HA_STANDBY=1 -e DIDVAN_MASTER_KEY -e DIDVAN_ZURVAN_TOKEN -e DIDVAN_INIT_USERNAME -e DIDVAN_INIT_PASSWORD ghcr.io/zurvan-core/didvan:rustops
+          docker run -d --name didvan --network pair -v panel:/data -e DIDVAN_DATABASE_URL=sqlite:///data/didvan.db -e DIDVAN_ZURVAN_API=http://zurvan:9090 -e DIDVAN_EXTERNAL_CORE=1 -e DIDVAN_HA_STANDBY=1 -e DIDVAN_MASTER_KEY -e DIDVAN_ZURVAN_TOKEN -e DIDVAN_INIT_USERNAME -e DIDVAN_INIT_PASSWORD ghcr.io/theholecore/gozar:rustops
           for binary in zurvan zurvan-reality; do
             test "$(docker exec didvan sha256sum /usr/local/bin/$binary)" = "$(docker exec zurvan sha256sum /usr/local/bin/$binary)"
           done
@@ -90,17 +90,17 @@ jobs:
           (cd dist && sha256sum --strict -c SHA256SUMS)
       - name: Publish tested image
         run: |
-          docker push ghcr.io/zurvan-core/didvan:${{ github.sha }}
-          docker push ghcr.io/zurvan-core/didvan:rustops
+          docker push ghcr.io/theholecore/gozar:${{ github.sha }}
+          docker push ghcr.io/theholecore/gozar:rustops
       - name: Export a short-lived offline deployment bundle
         run: |
           set -euo pipefail
-          docker image inspect ghcr.io/zurvan-core/didvan:${{ github.sha }} --format '{{.Id}}' > dist/image.id
-          docker save ghcr.io/zurvan-core/didvan:${{ github.sha }} | gzip -1 > dist/image.tar.gz
+          docker image inspect ghcr.io/theholecore/gozar:${{ github.sha }} --format '{{.Id}}' > dist/image.id
+          docker save ghcr.io/theholecore/gozar:${{ github.sha }} | gzip -1 > dist/image.tar.gz
           (cd dist && sha256sum image.tar.gz image.id > deployment.sha256)
       - uses: actions/upload-artifact@v4
         with:
-          name: didvan-linux-amd64-${{ github.sha }}
+          name: gozar-linux-amd64-${{ github.sha }}
           path: dist/
           compression-level: 0
           retention-days: 3

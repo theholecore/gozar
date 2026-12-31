@@ -1,11 +1,11 @@
 {
-  "name": "Didvan — Zurvan Control Plane",
-  "short_name": "Didvan",
+  "name": "Gozar — thehole Control Plane",
+  "short_name": "Gozar",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1D1D1D",
   "theme_color": "#007BB5",
-  "description": "Self-hosted Rust proxy control plane and multi-node fleet manager for Zurvan",
+  "description": "Self-hosted Rust proxy control plane and multi-node fleet manager for thehole",
   "icons": [
     {
       "src": "/logo.png",

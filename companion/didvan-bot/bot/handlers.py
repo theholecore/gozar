@@ -37,14 +37,14 @@ async def handle_command(
 
     if cmd == "/start":
         reply: dict[str, Any] = {
-            "text": "Didvan Companion Bot ready. Commands: /stats, /users, /user <name>, /purge_expired"
+            "text": "Gozar Companion Bot ready. Commands: /stats, /users, /user <name>, /purge_expired"
         }
         if config.miniapp_url and sender_id in config.admin_telegram_ids:
             reply["reply_markup"] = {
                 "inline_keyboard": [
                     [
                         {
-                            "text": "Open Didvan Mini App",
+                            "text": "Open Gozar Mini App",
                             "web_app": {"url": config.miniapp_url},
                         }
                     ]
@@ -53,13 +53,13 @@ async def handle_command(
         return reply
 
     if sender_id not in config.admin_telegram_ids:
-        return {"text": "Access denied. Bind your Telegram ID in Didvan Security settings."}
+        return {"text": "Access denied. Bind your Telegram ID in Gozar Security settings."}
 
     if cmd == "/stats":
         s = await client.system_users_stats()
         return {
             "text": (
-                f"Didvan Fleet Summary\n"
+                f"Gozar Fleet Summary\n"
                 f"Total: {s.total} | Active: {s.active} | Online: {s.online}\n"
                 f"On Hold: {s.on_hold} | Limited: {s.limited} | Expired: {s.expired}\n"
                 f"Traffic Used: {format_bytes(s.total_traffic_used_bytes)}"

@@ -98,7 +98,7 @@ export function CommandPalette({
                 </Command.Group>
 
                 <Command.Group
-                  heading="Zurvan"
+                  heading="thehole Core"
                   className="text-[11px] font-medium text-[#6E6E6E] px-2 py-1 mt-1"
                 >
                   <Command.Item
@@ -119,7 +119,7 @@ export function CommandPalette({
                       className="h-4 w-4 text-[#F08700]"
                       strokeWidth={1.75}
                     />
-                    {t("Restart Zurvan")}
+                    {t("Restart thehole")}
                   </Command.Item>
                 </Command.Group>
 

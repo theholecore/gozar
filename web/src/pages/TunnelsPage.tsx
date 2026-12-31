@@ -390,7 +390,7 @@ export function TunnelsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">
-            {bi("تانل‌های دیدوان", "Service Tunnels")}
+            {bi("تانل‌های گذر", "Service Tunnels")}
           </h1>
           <p className="mt-1 text-sm text-[#FDFDFD]/65">
             {bi(
@@ -482,8 +482,8 @@ export function TunnelsPage() {
                     "Register Two Remote Fleet Nodes First. Setup Commands Appear After You Save.",
                   )
                 : bi(
-                    "ورودی، مقصد و پورت‌ها را انتخاب کنید. عامل هر سرور تنظیمات را از دیدوان دریافت می‌کند.",
-                    "Choose Ingress, Service Node And Ports. Each Agent Pulls Its Settings From Didvan.",
+                    "ورودی، مقصد و پورت‌ها را انتخاب کنید. عامل هر سرور تنظیمات را از گذر دریافت می‌کند.",
+                    "Choose Ingress, Service Node And Ports. Each Agent Pulls Its Settings From Gozar.",
                   )}
             </p>
           </div>

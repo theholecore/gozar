@@ -414,13 +414,13 @@ pub async fn openapi_spec(State(state): State<AppState>) -> Result<Json<Value>, 
     Ok(Json(json!({
         "openapi": "3.1.0",
         "info": {
-            "title": "Didvan Control Plane API",
+            "title": "Gozar Control Plane API",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "Memory-safe Rust management API for zurvan"
+            "description": "Memory-safe Rust management API for thehole core"
         },
         "externalDocs": {
-            "description": "Official Didvan & zurvan Documentation",
-            "url": "https://github.com/Zurvan-Core/Didvan/tree/master/docs"
+            "description": "Official Gozar & thehole Documentation",
+            "url": "https://theholecore.github.io/"
         },
         "paths": paths
     })))
@@ -1644,8 +1644,8 @@ static GH_STARS_CACHE: std::sync::OnceLock<tokio::sync::Mutex<Option<(std::time:
     std::sync::OnceLock::new();
 
 pub async fn github_stars() -> Json<GithubStarsResponse> {
-    let repo = "Zurvan-Core/Didvan".to_owned();
-    let url = "https://github.com/Zurvan-Core/Didvan".to_owned();
+    let repo = "theholecore/gozar".to_owned();
+    let url = "https://github.com/theholecore/gozar".to_owned();
     let cache = GH_STARS_CACHE.get_or_init(|| tokio::sync::Mutex::new(None));
     {
         let guard = cache.lock().await;
@@ -1658,11 +1658,11 @@ pub async fn github_stars() -> Json<GithubStarsResponse> {
     let mut stars: u64 = 0;
     if let Ok(client) = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(6))
-        .user_agent("Didvan-Panel")
+        .user_agent("Gozar-Panel")
         .build()
     {
         if let Ok(resp) = client
-            .get("https://api.github.com/repos/Zurvan-Core/Didvan")
+            .get("https://api.github.com/repos/theholecore/gozar")
             .send()
             .await
         {
@@ -1752,11 +1752,11 @@ fn parse_semver_tuple(raw: &str) -> Option<(u64, u64, u64)> {
 async fn fetch_zurvan_releases_from_github(arch: &str) -> Option<Vec<ZurvanReleaseItem>> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
-        .user_agent("Didvan-Panel")
+        .user_agent("Gozar-Panel")
         .build()
         .ok()?;
     let resp = client
-        .get("https://api.github.com/repos/Zurvan-Core/Zurvan/releases?per_page=20")
+        .get("https://api.github.com/repos/theholecore/thehole/releases?per_page=20")
         .send()
         .await
         .ok()?;
@@ -1883,7 +1883,7 @@ pub async fn zurvan_releases(
         panel_version: env!("CARGO_PKG_VERSION").to_owned(),
         panel_uptime_secs: state.started.elapsed().as_secs(),
         core_version,
-        repo_url: "https://github.com/Zurvan-Core/Zurvan".to_owned(),
+        repo_url: "https://github.com/theholecore/thehole".to_owned(),
         latest_tag,
         update_available,
         fetched_at,

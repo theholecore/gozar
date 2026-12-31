@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -sm)" == "Linux x86_64" ]]
 version=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)
-app=didvan
+app=gozar
 names=(didvan didvan-agent didvan-migrate didvan-backup)
 aliases=(didvan-server didvan-agent didvan-migrate didvan-backup)
 bundle="$app-v$version-linux-x86_64"

@@ -83,7 +83,7 @@ export function InboundsPage() {
     try {
       const synth = await proxyApi.synthesizeConfig();
       await proxyApi.reloadConfig(synth.config_toml, "Apply inbounds from panel");
-      toast.success(t("Zurvan hot-reloaded with active inbounds"));
+      toast.success(t("thehole hot-reloaded with active inbounds"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("Failed to apply config"));
     } finally {
@@ -227,7 +227,7 @@ export function InboundsPage() {
             <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
               <Network className="h-8 w-8 text-[#6E6E6E]" />
               <p className="text-sm font-medium text-[#FDFDFD]">{t("No Inbounds Configured")}</p>
-              <p className="text-xs text-[#6E6E6E]">{t("Create your first Zurvan Build 82 inbound with TLS, REALITY, or VLESS Encryption.")}</p>
+              <p className="text-xs text-[#6E6E6E]">{t("Create your first thehole inbound with TLS, REALITY, or VLESS Encryption.")}</p>
               <Button
                 onClick={() => {
                   setEditingInbound(null);

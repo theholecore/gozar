@@ -148,7 +148,7 @@ export function WorkersPage() {
               <h2 className="font-semibold">{t(panel === "connect" ? "Connect Cloudflare" : "New Worker")}</h2>
               {panel === "connect" ? <>
                 <p className="text-sm leading-6 text-[#FDFDFD]/75">
-                  {t("Scope the token to this account and zone. Grant Workers Scripts Edit, Zone Read and DNS Read. Didvan encrypts it with the panel key.")}
+                  {t("Scope the token to this account and zone. Grant Workers Scripts Edit, Zone Read and DNS Read. Gozar encrypts it with the panel key.")}
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field name="account" label={t("Account ID")} pattern="[a-fA-F0-9]{32}" value={data?.account} fixed={!!items.length}/>
@@ -230,7 +230,7 @@ export function WorkersPage() {
                 <Button size="sm" variant="secondary" disabled={locked} onClick={() => void run(w,"check")}><RefreshCw size={14}/>{t("Check Status")}</Button>
                 {w.status === "unbound" && <Button size="sm" disabled={locked} onClick={() => void run(w,"attach")}>{t("Attach Domain")}</Button>}
                 {(active || w.status === "disabled") && <Button size="sm" disabled={locked || (!active && !linked && data.setup_origin === w.origin)} onClick={() => void run(w,active ? "disable" : "enable")}>{t(active ? "Disable" : "Enable")}</Button>}
-                <div className="ms-auto"><ConfirmAction disabled={locked} label={t("Delete Worker")} description={t("Delete {host} and its Worker from Cloudflare? The Didvan inbound will remain.", {host:w.host})} run={() => run(w,"delete")}/></div>
+                <div className="ms-auto"><ConfirmAction disabled={locked} label={t("Delete Worker")} description={t("Delete {host} and its Worker from Cloudflare? The Gozar inbound will remain.", {host:w.host})} run={() => run(w,"delete")}/></div>
               </div>
             </Card>
           </motion.div>;

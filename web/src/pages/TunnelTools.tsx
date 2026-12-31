@@ -74,7 +74,7 @@ export function ReleasesPanel({nodes,releases,stageCommand,refresh}:{nodes:Host[
  const labels:Record<string,string>={pending:bi("در صف","Pending"),applied:bi("اعمال شد","Applied"),restored:bi("بازگردانی شد","Restored"),failed:bi("ناموفق","Failed"),expired:bi("منقضی شد","Expired")}
  return <div className="space-y-3 border-t border-[#6E6E6E]/30 pt-4">
   <strong>{bi("ارتقا و بازگشت عامل","Agent Upgrade And Rollback")}</strong>
-  <p>{bi("روی لینوکس با systemd، یک بار دستور آماده‌سازی را روی نود دارای کنترلر ۰٫۶ اجرا کنید. دیدوان فقط بین فایل‌های موجود همان نود انتخاب می‌کند. تغییر نسخه کنترلر را دوباره راه‌اندازی می‌کند.","Run Staging Once On A Linux Systemd Node With A 0.6 Controller. Didvan Selects Local Files Only. Switching Restarts The Controller.")}</p>
+  <p>{bi("روی لینوکس با systemd، یک بار دستور آماده‌سازی را روی نود دارای کنترلر ۰٫۶ اجرا کنید. گذر فقط بین فایل‌های موجود همان نود انتخاب می‌کند. تغییر نسخه کنترلر را دوباره راه‌اندازی می‌کند.","Run Staging Once On A Linux Systemd Node With A 0.6 Controller. Gozar Selects Local Files Only. Switching Restarts The Controller.")}</p>
   <CopyableField label={bi("آماده‌سازی بدون تغییر نسخه","Stage Without Switching")} value={stageCommand}/>
   {nodes.map(node=>{
     const slot=releases[node.id]
@@ -102,7 +102,7 @@ export function ImportPanel({nodes,refresh,done}:{nodes:Host[];done:()=>void}&Re
   finally{setBusy(false)}
  }
  return <div className="space-y-4 text-sm">
-  <p className="leading-6">{bi("تا ۳۲ لینک نسخهٔ ۱ یا ۲ را یکجا کپی و در کادر زیر جای‌گذاری کنید. مرورگر لینک‌ها را محلی می‌خواند. فقط تنظیمات پورت به صورت غیرفعال در دیدوان ذخیره می‌شود. توکن قدیمی ارسال نمی‌شود.","Paste Up To 32 V1 Or V2 Links Together. Links Are Decoded Locally. Only Disabled Port Settings Are Saved. Existing Tokens Stay In The Browser.")}</p>
+  <p className="leading-6">{bi("تا ۳۲ لینک نسخهٔ ۱ یا ۲ را یکجا کپی و در کادر زیر جای‌گذاری کنید. مرورگر لینک‌ها را محلی می‌خواند. فقط تنظیمات پورت به صورت غیرفعال در گذر ذخیره می‌شود. توکن قدیمی ارسال نمی‌شود.","Paste Up To 32 V1 Or V2 Links Together. Links Are Decoded Locally. Only Disabled Port Settings Are Saved. Existing Tokens Stay In The Browser.")}</p>
   <p>{bi("نود ورودی","Ingress Node")}</p><AppSelect options={options} value={first} onValueChange={x=>{setFirst(x);setRows([])}}/>
   <p>{bi("نود مقصد","Exit Node")}</p><AppSelect options={options} value={second} onValueChange={x=>{setSecond(x);setRows([])}}/>
   <Input type="password" dir="ltr" value="" readOnly autoComplete="off" disabled={busy||first===second} placeholder="backpack://…" onPaste={e=>{e.preventDefault();void preview(e.clipboardData.getData("text/plain"))}}/>

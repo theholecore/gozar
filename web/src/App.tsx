@@ -320,7 +320,7 @@ function AuthenticatedLayout({ pathname }: { pathname: string }) {
             onNavigate={navigateTo}
             onRunKeygen={() => {
               navigateTo("/zurvan");
-              toast.info(t("Opened Zurvan Credential Workshop"));
+              toast.info(t("Opened thehole Credential Workshop"));
             }}
             onRestartCore={() => core.request("restart")}
           />

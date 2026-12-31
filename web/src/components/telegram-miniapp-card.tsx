@@ -76,7 +76,7 @@ export function TelegramMiniAppSettingsCard() {
             className="font-mono"
             value={botUsername}
             onChange={(e) => setBotUsername(e.target.value)}
-            placeholder="didvan_admin_bot"
+            placeholder="gozar_admin_bot"
           />
         </label>
         <label className="space-y-1">

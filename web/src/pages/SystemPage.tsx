@@ -340,7 +340,7 @@ export function SystemPage() {
                       <Input
                         value={s3Bucket}
                         onChange={(e) => setS3Bucket(e.target.value)}
-                        placeholder="didvan-backups"
+                        placeholder="gozar-backups"
                         className="font-mono text-xs"
                       />
                     </div>
@@ -432,7 +432,7 @@ export function SystemPage() {
                     rows={7}
                     value={restorePayload}
                     onChange={(e) => setRestorePayload(e.target.value)}
-                    placeholder={t("Select a didvan-backup-*.enc.json file above or paste the encrypted payload here...")}
+                    placeholder={t("Select a gozar-backup-*.enc.json file above or paste the encrypted payload here...")}
                     className="w-full rounded-lg border border-[#6E6E6E]/40 bg-[#161616] p-3 text-xs font-mono text-[#FDFDFD] focus:border-[#007BB5] focus:outline-none"
                   />
                   <Button type="submit" size="sm" disabled={restoring || !restorePayload.trim()}>
@@ -517,11 +517,11 @@ export function SystemPage() {
           >
             <Card className="p-5 max-w-xl space-y-3 font-mono text-xs">
               <div className="flex justify-between py-1.5 border-b border-[#6E6E6E]/20">
-                <span className="text-[#6E6E6E]">{t("Didvan Panel")}</span>
+                <span className="text-[#6E6E6E]">{t("Gozar Panel")}</span>
                 <span className="text-[#FDFDFD]">v{version?.didvan_version ?? "0.1.0"}</span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#6E6E6E]/20">
-                <span className="text-[#6E6E6E]">{t("Zurvan")}</span>
+                <span className="text-[#6E6E6E]">{t("thehole")}</span>
                 <span className="text-[#007BB5]">{version?.zurvan_version ?? "checking..."}</span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-[#6E6E6E]/20">

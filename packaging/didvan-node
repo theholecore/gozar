@@ -112,7 +112,7 @@ cmd_install() {
   ensure_dirs
   cat >"/etc/systemd/system/${SERVICE_NAME}" <<EOF
 [Unit]
-Description=Didvan Edge Node Agent (${INSTANCE_NAME})
+Description=Gozar Edge Node Agent (${INSTANCE_NAME})
 After=network-online.target
 Wants=network-online.target
 
@@ -140,20 +140,52 @@ cmd_core_update() {
     aarch64) arch="arm64" ;;
   esac
   if [ "${DRY_RUN:-false}" = "true" ]; then
-    printf "DRY_RUN=true would update zurvan (%s) for linux-%s\n" "$ver" "$arch"
+    printf "DRY_RUN=true would update thehole (%s) for linux-%s\n" "$ver" "$arch"
     return 0
   fi
-  local url
+  local api_url
   if [ "$ver" = "latest" ]; then
-    url="https://github.com/Zurvan-Core/Zurvan/releases/latest/download/zurvan-linux-${arch}"
+    api_url="https://api.github.com/repos/theholecore/thehole/releases/latest"
   else
-    url="https://github.com/Zurvan-Core/Zurvan/releases/download/${ver}/zurvan-linux-${arch}"
+    api_url="https://api.github.com/repos/theholecore/thehole/releases/tags/${ver}"
   fi
-  curl -fsSL "$url" -o /usr/local/bin/zurvan.new
-  chmod +x /usr/local/bin/zurvan.new
+  local dl_url=""
+  if command -v python3 >/dev/null 2>&1; then
+    dl_url="$(curl -fsSL "$api_url" 2>/dev/null | python3 -c '
+import json, sys
+arch = sys.argv[1]
+data = json.load(sys.stdin)
+arch_keys = ["arm64", "aarch64"] if arch == "arm64" else ["amd64", "x86_64"]
+for a in data.get("assets", []):
+    name = (a.get("name") or "").lower()
+    if "linux" in name and "android" not in name and not name.endswith(".sha256") and not name.endswith(".sig") and any(k in name for k in arch_keys):
+        print(a.get("browser_download_url", ""))
+        break
+' "$arch" 2>/dev/null || true)"
+  fi
+  if [ -z "$dl_url" ]; then
+    if [ "$ver" = "latest" ]; then
+      dl_url="https://github.com/theholecore/thehole/releases/latest/download/thehole-linux-${arch}.tar.gz"
+    else
+      dl_url="https://github.com/theholecore/thehole/releases/download/${ver}/thehole-linux-${arch}.tar.gz"
+    fi
+  fi
+  local tmp_dir
+  tmp_dir="$(mktemp -d)"
+  trap 'rm -rf "$tmp_dir"' RETURN
+  curl -fsSL "$dl_url" -o "${tmp_dir}/core.pkg"
+  if [[ "$dl_url" == *.tar.gz ]] || [[ "$dl_url" == *.tgz ]]; then
+    tar -xzf "${tmp_dir}/core.pkg" -C "$tmp_dir"
+    local bin_src
+    bin_src="$(find "$tmp_dir" -type f -name 'zurvan' | head -n 1 || true)"
+    [ -n "$bin_src" ] || { printf "Core binary not found in archive\n" >&2; exit 1; }
+    install -m 755 "$bin_src" /usr/local/bin/zurvan.new
+  else
+    install -m 755 "${tmp_dir}/core.pkg" /usr/local/bin/zurvan.new
+  fi
   mv /usr/local/bin/zurvan.new /usr/local/bin/zurvan
   systemctl restart "$SERVICE_NAME" 2>/dev/null || true
-  printf "Zurvan core updated (%s)\n" "$ver"
+  printf "thehole core updated (%s)\n" "$ver"
 }
 
 case "${1:-status}" in

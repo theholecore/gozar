@@ -65,7 +65,7 @@ export const SAMPLE_VLESS_URI =
   "vless://7c1b3e9a-2d4f-4a6b-9c8e-1f2a3b4c5d6e@185.214.68.14:443?encryption=none&security=reality&sni=www.cloudflare.com&fp=chrome&pbk=4mJ8kP2rT9vW1xY6zA3bC5dE7fG0hI2jK4lM6nO8pQs&sid=a1b2c3d4&type=tcp#de-fra-reality-exit";
 
 export const SAMPLE_HY2_URI =
-  "hy2://DidvanHy2Pass9842@65.109.44.19:8443?sni=edge.example.net&obfs=salamander&obfs-password=SalamanderKey77#fi-hel-hy2-fast";
+  "hy2://GozarHy2Pass9842@65.109.44.19:8443?sni=edge.example.net&obfs=salamander&obfs-password=SalamanderKey77#fi-hel-hy2-fast";
 
 export const AVAILABLE_PROTOCOLS = ["bittorrent", "http", "tls", "quic", "dns"];
 

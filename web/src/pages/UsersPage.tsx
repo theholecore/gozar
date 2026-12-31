@@ -393,7 +393,7 @@ export function UsersPage() {
         ].join(","),
       );
     }
-    triggerDownload(lines.join("\n"), "text/csv;charset=utf-8", `didvan-users-${new Date().toISOString().slice(0, 10)}.csv`);
+    triggerDownload(lines.join("\n"), "text/csv;charset=utf-8", `gozar-users-${new Date().toISOString().slice(0, 10)}.csv`);
     toast.success(fleet.fa ? `خروجی CSV (${filtered.length} کاربر) آماده شد` : `Exported ${filtered.length} client(s) to CSV`);
   };
 
@@ -416,7 +416,7 @@ export function UsersPage() {
     triggerDownload(
       JSON.stringify(rows, null, 2),
       "application/json;charset=utf-8",
-      `didvan-users-${new Date().toISOString().slice(0, 10)}.json`,
+      `gozar-users-${new Date().toISOString().slice(0, 10)}.json`,
     );
     toast.success(fleet.fa ? `خروجی JSON (${filtered.length} کاربر) آماده شد` : `Exported ${filtered.length} client(s) to JSON`);
   };

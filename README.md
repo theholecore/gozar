@@ -1,7 +1,7 @@
-# Didvan (Gozar)
+# Gozar
 
 <p align="center">
-  <a href="https://theholecore.github.io/docs/panel/installation"><img src="docs/images/didvan-banner.png" alt="Didvan" width="640"></a>
+  <a href="https://theholecore.github.io/docs/panel/installation"><img src="docs/images/didvan-banner.png" alt="Gozar" width="640"></a>
 </p>
 
 <p align="center">
@@ -12,12 +12,12 @@
 </p>
 
 <p align="center">
-  Self-hosted, single-binary proxy management control plane engineered from scratch in <strong>Rust</strong> and <strong>TypeScript 7</strong> natively for <a href="https://github.com/theholecore/thehole"><strong>thehole / Zurvan Core</strong></a> — with wait-free hot reloads, multi-node edge fleet orchestration, live node-load subscriptions, HMAC webhooks, scoped &amp; metered API keys, automated ACME TLS, and encrypted backups.
+  Self-hosted, single-binary proxy management control plane engineered in <strong>Rust</strong> and <strong>TypeScript 7</strong> natively for <a href="https://github.com/theholecore/thehole"><strong>thehole Core</strong></a> — with wait-free hot reloads, multi-node edge fleet orchestration, live node-load subscriptions, HMAC webhooks, scoped &amp; metered API keys, automated ACME TLS, and encrypted backups.
 </p>
 
 <p align="center">
   <a href="https://github.com/theholecore/gozar/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/version-v0.5.1-007BB5?style=for-the-badge&logo=rust" alt="Version v0.5.1"></a>
-  <a href="https://github.com/theholecore/thehole"><img src="https://img.shields.io/badge/core-Zurvan%20Core-F08700?style=for-the-badge" alt="Powered by Zurvan Core"></a>
+  <a href="https://github.com/theholecore/thehole"><img src="https://img.shields.io/badge/core-thehole%20Core-F08700?style=for-the-badge" alt="Powered by thehole Core"></a>
   <a href="#project-layout"><img src="https://img.shields.io/badge/stack-Rust%20%7C%20TypeScript%207-1D1D1D?style=for-the-badge" alt="Rust and TypeScript 7"></a>
   <a href="https://github.com/theholecore/gozar"><img src="https://img.shields.io/github/stars/theholecore/gozar?style=for-the-badge&color=007BB5" alt="GitHub Stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-6E6E6E?style=for-the-badge" alt="AGPL-3.0 License"></a>
@@ -28,13 +28,13 @@
 
 ## Screenshots
 
-[![Didvan clients, routing, Persian portal and sign-in](docs/images/showcase.png)](https://theholecore.github.io/)
+[![Gozar clients, routing, Persian portal and sign-in](docs/images/showcase.png)](https://theholecore.github.io/)
 
 [Subscription Engine & Live Load](docs/images/screenshot-sub-engine.png) · [Clients](docs/images/screenshot-users.png) · [Routing](docs/images/screenshot-routing.png) · [Persian Portal](docs/images/screenshot-portal-fa.png) · [Sign-in](docs/images/screenshot-login.png) · [Tunnel Setup](docs/images/screenshot-tunnels.png)
 
-## What Didvan does
+## What Gozar does
 
-Didvan supervises **Zurvan / thehole Core** directly on the host and across remote edge servers, translating structured inbounds, clients, outbounds, split-DNS, and `.zrs` routing rules into canonical `zurvan.toml` configurations validated by `zurvan check` before applying wait-free `arc-swap` hot reloads with zero dropped sessions.
+Gozar supervises **thehole Core** directly on the host and across remote edge servers, translating structured inbounds, clients, outbounds, split-DNS, and `.zrs` routing rules into canonical `zurvan.toml` configurations validated by `zurvan check` before applying wait-free `arc-swap` hot reloads with zero dropped sessions.
 
 ```text
 Web UI (React 19 + TS 7 embedded via rust-embed) / REST & API Key Clients / Prometheus
@@ -50,7 +50,7 @@ Web UI (React 19 + TS 7 embedded via rust-embed) / REST & API Key Clients / Prom
       Analytics · Backups)        arc-swap Hot Reload)     nftables · ACME TLS)
                                         │
                                         ▼
-                    Zurvan / thehole Core (https://github.com/theholecore/thehole)
+                    thehole Core (https://github.com/theholecore/thehole)
 ```
 
 ## Highlights (`v0.5.1`)
@@ -85,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/theholecore/gozar/codex/didvan-flee
 | Command | Action |
 | --- | --- |
 | `didvan` | Open interactive control menu with live status |
-| `didvan status` | Show Didvan & Zurvan service state, URL, port, versions, memory, and load |
+| `didvan status` | Show Gozar & thehole service state, URL, port, versions, memory, and load |
 | `didvan start` / `stop` / `restart` | Control `didvan.service` via `systemd` |
 | `didvan logs` | Stream live `journalctl` logs |
 | `didvan reset-pass` | Generate and apply a new random SuperAdmin password locally |
@@ -135,7 +135,7 @@ cargo test --workspace
 ```text
 crates/didvan-server/   Axum HTTP/WS control plane, unified sub engine, webhooks, analytics, RBAC, embedded SPA
 crates/didvan-db/       SQLite WAL connection pool, sqlx migrations, AES-256-GCM SecretVault
-crates/didvan-zurvan/   Zurvan / thehole Core process supervisor, CLI wrapper, REST bridge
+crates/didvan-zurvan/   thehole Core process supervisor, CLI wrapper, REST bridge
 crates/didvan-shared/   Shared domain DTOs with ts-rs TypeScript binding generation
 crates/didvan-agent/    Authenticated edge node heartbeat, sync & remote command daemon
 web/                    Vite 8 + React 19 + TypeScript 7 + Tailwind v4 + motion.dev SPA
